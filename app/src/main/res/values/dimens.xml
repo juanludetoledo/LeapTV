@@ -12,4 +12,7 @@
     <dimen name="channel_text">16sp</dimen>
     <dimen name="body_text">14sp</dimen>
     <dimen name="small_text">12sp</dimen>
+    <dimen name="dialog_text">18sp</dimen>
+    <dimen name="dialog_title">22sp</dimen>
+    <dimen name="dialog_button">17sp</dimen>
 </resources>

@@ -483,6 +483,32 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(R.string.notice_ok, null)
             .setNegativeButton(R.string.notice_never) { _, _ -> prefs.edit().putBoolean("hide_notice", true).apply() }
             .show()
+            .also { bigDialog(it) }
+    }
+
+    /** Letra grande y ventana ancha para que los avisos se lean de un vistazo en el coche. */
+    private fun bigDialog(d: androidx.appcompat.app.AlertDialog) {
+        val r = resources
+        d.findViewById<TextView>(android.R.id.message)?.apply {
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, r.getDimension(R.dimen.dialog_text))
+            setLineSpacing(0f, 1.25f)
+            setTextColor(Color.parseColor("#F8FAFC"))
+        }
+        d.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.apply {
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, r.getDimension(R.dimen.dialog_title))
+        }
+        listOf(android.content.DialogInterface.BUTTON_POSITIVE, android.content.DialogInterface.BUTTON_NEGATIVE,
+            android.content.DialogInterface.BUTTON_NEUTRAL).forEach { which ->
+            d.getButton(which)?.apply {
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, r.getDimension(R.dimen.dialog_button))
+                setTextColor(getColor(R.color.accent))
+                isAllCaps = false
+                minHeight = r.getDimensionPixelSize(R.dimen.button_height)
+            }
+        }
+        val dm = r.displayMetrics
+        val landscape = dm.widthPixels > dm.heightPixels
+        d.window?.setLayout((dm.widthPixels * if (landscape) 0.62 else 0.92).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     private fun warnIfAbroad() {
@@ -515,6 +541,7 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton(android.R.string.ok, null)
                     .setNeutralButton(R.string.clear_web) { _, _ -> clearWebData() }
                     .show()
+                    .also { bigDialog(it) }
             }
         }.start()
     }
