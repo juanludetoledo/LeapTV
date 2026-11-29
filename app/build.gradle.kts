@@ -15,22 +15,25 @@ android {
         versionName = "1.0.0"
     }
 
+    // La clave de firma NO está en el repositorio: GitHub Actions la crea desde los secretos
+    // LEAPTV_KEYSTORE_B64 y LEAPTV_KEYSTORE_PASSWORD.
+    val keystore = file("leaptv.jks")
+    val keystorePassword = System.getenv("LEAPTV_KEYSTORE_PASSWORD")
     signingConfigs {
-        create("leaptv") {
-            storeFile = file("leaptv.jks")
-            storePassword = System.getenv("LEAPTV_STORE_PASSWORD") ?: "leaptv2026"
-            keyAlias = "leaptv"
-            keyPassword = System.getenv("LEAPTV_KEY_PASSWORD") ?: "leaptv2026"
+        if (keystore.exists() && !keystorePassword.isNullOrEmpty()) {
+            create("leaptv") {
+                storeFile = keystore
+                storePassword = keystorePassword
+                keyAlias = "leaptv"
+                keyPassword = keystorePassword
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("leaptv")
-        }
-        debug {
-            signingConfig = signingConfigs.getByName("leaptv")
+            signingConfig = signingConfigs.findByName("leaptv")
         }
     }
 

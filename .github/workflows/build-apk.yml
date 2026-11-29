@@ -19,16 +19,31 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
-
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Preparar clave de firma
+        env:
+          LEAPTV_KEYSTORE_B64: ${{ secrets.LEAPTV_KEYSTORE_B64 }}
+        id: key
+        run: |
+          if [ -z "$LEAPTV_KEYSTORE_B64" ]; then
+            echo "::warning::Falta el secreto LEAPTV_KEYSTORE_B64: se compila para comprobar, pero no se publica"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$LEAPTV_KEYSTORE_B64" | base64 -d > app/leaptv.jks
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Compilar
+        env:
+          LEAPTV_KEYSTORE_PASSWORD: ${{ secrets.LEAPTV_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
+          rm -f app/leaptv.jks
 
       - name: Preparar APK
+        if: steps.key.outputs.signed == 'true'
         id: apk
         run: |
           VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
@@ -36,11 +51,13 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.signed == 'true'
         with:
           name: LeapTV-v${{ steps.apk.outputs.version }}
           path: LeapTV-v*.apk
 
       - name: Publicar en Releases
+        if: steps.key.outputs.signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.apk.outputs.version }}-${{ github.run_number }}
