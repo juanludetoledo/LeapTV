@@ -140,6 +140,7 @@ class MainActivity : AppCompatActivity() {
         fullscreenButton.setOnClickListener { toggleFullscreen() }
         formatButton.setOnClickListener { cycleFormat() }
         backToList.setOnClickListener { setFullscreen(false) }
+        findViewById<View>(R.id.appTitle).setOnClickListener { showConnectionInfo() }
     }
 
     /** Barras del coche (arriba y abajo) siempre visibles; la app se coloca entre ellas. */
@@ -428,7 +429,7 @@ class MainActivity : AppCompatActivity() {
         loading.visibility = View.VISIBLE
         val wv = ensureWebView()
         wv.onResume()
-        wv.loadUrl(url)
+        wv.loadUrl(url, mapOf("Accept-Language" to "es-ES,es;q=0.9"))
     }
 
     private fun closeWeb() {
@@ -453,6 +454,44 @@ class MainActivity : AppCompatActivity() {
             val pos = shownChannels.indexOfFirst { it.key == current?.key }
             if (pos >= 0) channelList.scrollToPosition(pos)
         }
+    }
+
+    // ---------- Diagnóstico de conexión ----------
+
+    /** Muestra desde qué país ve internet la conexión (las privadas bloquean fuera de España). */
+    private fun showConnectionInfo() {
+        Toast.makeText(this, R.string.checking_connection, Toast.LENGTH_SHORT).show()
+        Thread {
+            val info = runCatching {
+                val conn = java.net.URL("https://ipwho.is/").openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 8000; conn.readTimeout = 8000
+                val o = org.json.JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                val isp = o.optJSONObject("connection")?.optString("isp").orEmpty()
+                val code = o.optString("country_code")
+                getString(R.string.connection_info, o.optString("country"), code, o.optString("city"), isp, o.optString("ip")) +
+                    if (code.equals("ES", true)) getString(R.string.connection_ok) else getString(R.string.connection_abroad)
+            }.getOrElse { getString(R.string.connection_error) }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.connection_title)
+                    .setMessage(info)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .setNeutralButton(R.string.clear_web) { _, _ -> clearWebData() }
+                    .show()
+            }
+        }.start()
+    }
+
+    /** Borra cookies y datos guardados de las webs (por si guardaron una región equivocada). */
+    private fun clearWebData() {
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+        android.webkit.WebStorage.getInstance().deleteAllData()
+        webView?.clearCache(true)
+        webView?.clearHistory()
+        Toast.makeText(this, R.string.web_cleared, Toast.LENGTH_LONG).show()
+        current?.let { if (!it.isNative) openWeb(it.web) }
     }
 
     // ---------- Formato de imagen ----------

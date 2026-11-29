@@ -19,4 +19,12 @@
     <string name="format_zoom">▭ Rellenar</string>
     <string name="format_fit">▢ Completa</string>
     <string name="format_fill">↔ Estirar</string>
+    <string name="checking_connection">Comprobando la conexión…</string>
+    <string name="connection_title">Tu conexión a internet</string>
+    <string name="connection_info">País: %1$s (%2$s)\nCiudad: %3$s\nOperador: %4$s\nIP: %5$s\n\n</string>
+    <string name="connection_ok">Sales a internet desde España: las privadas deberían verse.</string>
+    <string name="connection_abroad">Sales a internet desde FUERA de España: Atresmedia y Mediaset te tratan como extranjero y piden el plan internacional. Conecta el coche al wifi o a la zona wifi de tu móvil.</string>
+    <string name="connection_error">No se ha podido comprobar la conexión.</string>
+    <string name="clear_web">Borrar datos web</string>
+    <string name="web_cleared">Datos de las webs borrados</string>
 </resources>
