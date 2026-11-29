@@ -27,8 +27,8 @@
     <string name="connection_error">No se ha podido comprobar la conexión.</string>
     <string name="clear_web">Borrar datos web</string>
     <string name="web_cleared">Datos de las webs borrados</string>
-    <string name="notice_title">📶 Antes de empezar</string>
-    <string name="notice_text">Ver la tele en directo gasta muchos datos (alrededor de 1 GB por hora en HD).\n\nTe recomendamos conectar el coche a la zona wifi de tu móvil.\n\nAdemás, las privadas (Antena 3, Telecinco, Cuatro, laSexta…) solo se ven con una conexión española. El 4G del coche puede salir a internet desde otro país y entonces te pedirán un plan internacional de pago.\n\nToca la palabra LeapTV en cualquier momento para ver desde qué país te conectas.</string>
+    <string name="notice_title">📺 Bienvenido a LeapTV</string>
+    <string name="notice_text"><![CDATA[<b>📶 Conecta la wifi de tu móvil</b><br>Ver la tele en directo gasta muchos datos (alrededor de <b>1 GB por hora</b> en HD). Comparte la zona wifi de tu móvil con el coche: la imagen irá más fluida y no agotarás los datos del coche.<br><br><b>🇪🇸 Las privadas necesitan conexión española</b><br>Antena 3, Telecinco, Cuatro, laSexta y el resto de privadas solo dan su directo gratis <b>desde España</b>. El 4G del coche puede salir a internet por otro país y, si no detectan una conexión española, <b>pueden pedirte un plan internacional o una cuenta, o fallar al cargar el directo</b>.<br><br><b>✅ Canales públicos sin problemas</b><br>La 1, La 2, 24h, Clan, Teledeporte y la mayoría de autonómicas se ven en el reproductor propio de LeapTV, sin registro.<br><br><b>ℹ️ ¿Desde dónde te conectas?</b><br>Toca <b>LeapTV</b>, arriba a la izquierda, y te lo dice al momento.]]></string>
     <string name="notice_ok">Entendido</string>
     <string name="notice_never">No volver a mostrar</string>
     <string name="abroad_warning">Tu conexión sale desde fuera de España (%s): esta cadena puede pedirte un plan internacional. Conecta la wifi del móvil.</string>

@@ -479,7 +479,7 @@ class MainActivity : AppCompatActivity() {
         if (prefs.getBoolean("hide_notice", false)) return
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(R.string.notice_title)
-            .setMessage(R.string.notice_text)
+            .setMessage(androidx.core.text.HtmlCompat.fromHtml(getString(R.string.notice_text), androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY))
             .setPositiveButton(R.string.notice_ok, null)
             .setNegativeButton(R.string.notice_never) { _, _ -> prefs.edit().putBoolean("hide_notice", true).apply() }
             .show()
