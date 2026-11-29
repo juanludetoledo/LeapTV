@@ -339,19 +339,22 @@ class MainActivity : AppCompatActivity() {
         webView?.let { return it }
         val wv = WebView(this)
         wv.setBackgroundColor(Color.parseColor("#07090D"))
+        // Misma configuración que LeapMedia: navegador móvil normal (sin cambiar el user agent).
+        // Con aspecto de ordenador, atresplayer y Mediaset piden cuenta para ver el directo.
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
+            allowFileAccess = true
+            allowContentAccess = true
+            loadsImagesAutomatically = true
             useWideViewPort = true
             loadWithOverviewMode = true
-            setSupportZoom(false)
-            builtInZoomControls = false
+            setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
-            setSupportMultipleWindows(false)
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            userAgentString = DESKTOP_UA
+            cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
@@ -371,6 +374,24 @@ class MainActivity : AppCompatActivity() {
                 val wanted = request.resources.filter { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }
                 if (wanted.isNotEmpty()) request.grant(wanted.toTypedArray()) else request.deny()
             }
+            override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
+                val extra = view?.hitTestResult?.extra
+                if (!extra.isNullOrBlank()) { wv.loadUrl(extra); return true }
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val popup = WebView(this@MainActivity)
+                popup.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
+                        val target = request?.url?.toString()
+                        if (!target.isNullOrBlank()) wv.loadUrl(target)
+                        v?.destroy()
+                        return true
+                    }
+                }
+                transport.webView = popup
+                resultMsg.sendToTarget()
+                return true
+            }
+
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                 if (customView != null) { callback.onCustomViewHidden(); return }
                 customView = view
@@ -488,7 +509,5 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
-        private const val DESKTOP_UA =
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
     }
 }
