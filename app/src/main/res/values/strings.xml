@@ -16,4 +16,7 @@
     <string name="fav_removed">%s quitado de favoritos</string>
     <string name="fallback_web">%s: el directo no responde, abriendo su web oficial</string>
     <string name="no_signal">%s no está emitiendo ahora mismo o no responde. Prueba otro canal.</string>
+    <string name="format_zoom">▭ Rellenar</string>
+    <string name="format_fit">▢ Completa</string>
+    <string name="format_fill">↔ Estirar</string>
 </resources>

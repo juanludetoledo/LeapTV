@@ -38,6 +38,7 @@ import androidx.media3.common.C
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -59,6 +60,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var overlayName: TextView
     private lateinit var overlayHint: TextView
     private lateinit var fullscreenButton: TextView
+    private lateinit var formatButton: TextView
     private lateinit var backToList: TextView
 
     private lateinit var player: ExoPlayer
@@ -130,11 +132,13 @@ class MainActivity : AppCompatActivity() {
         overlayName = findViewById(R.id.overlayName)
         overlayHint = findViewById(R.id.overlayHint)
         fullscreenButton = findViewById(R.id.fullscreenButton)
+        formatButton = findViewById(R.id.formatButton)
         backToList = findViewById(R.id.backToList)
 
         findViewById<View>(R.id.prevButton).setOnClickListener { zap(-1) }
         findViewById<View>(R.id.nextButton).setOnClickListener { zap(+1) }
         fullscreenButton.setOnClickListener { toggleFullscreen() }
+        formatButton.setOnClickListener { cycleFormat() }
         backToList.setOnClickListener { setFullscreen(false) }
     }
 
@@ -185,6 +189,7 @@ class MainActivity : AppCompatActivity() {
         playerView.player = player
         playerView.useController = false
         playerView.keepScreenOn = true
+        applyFormat()
     }
 
     private fun setupLists() {
@@ -442,11 +447,37 @@ class MainActivity : AppCompatActivity() {
         sidePanel.visibility = if (on) View.GONE else View.VISIBLE
         backToList.visibility = if (on) View.VISIBLE else View.GONE
         fullscreenButton.setText(if (on) R.string.minimize else R.string.maximize)
+        applyFormat()
         showOverlay()
         if (!on) {
             val pos = shownChannels.indexOfFirst { it.key == current?.key }
             if (pos >= 0) channelList.scrollToPosition(pos)
         }
+    }
+
+    // ---------- Formato de imagen ----------
+    // 0 = Rellenar (ocupa todo el ancho, recorta un poco arriba/abajo), 1 = Completa (con bordes), 2 = Estirar
+
+    private var format: Int
+        get() = prefs.getInt("format", 0)
+        set(value) { prefs.edit().putInt("format", value).apply() }
+
+    private fun applyFormat() {
+        // En la vista con lista la imagen se ve completa; el formato elegido se aplica a pantalla completa
+        val mode = if (!fullscreen) 1 else format
+        playerView.resizeMode = when (mode) {
+            0 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            2 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+        formatButton.setText(when (format) { 0 -> R.string.format_zoom; 2 -> R.string.format_fill; else -> R.string.format_fit })
+        formatButton.visibility = if (fullscreen) View.VISIBLE else View.GONE
+    }
+
+    private fun cycleFormat() {
+        format = (format + 1) % 3
+        applyFormat()
+        showOverlay()
     }
 
     private fun showOverlay() {

@@ -89,6 +89,12 @@
             android:text="@string/next" />
 
         <TextView
+            android:id="@+id/formatButton"
+            style="@style/OverlayButton"
+            android:text="@string/format_zoom"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/fullscreenButton"
             style="@style/OverlayButton"
             android:text="@string/maximize" />
