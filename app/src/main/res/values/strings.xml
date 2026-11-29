@@ -27,4 +27,9 @@
     <string name="connection_error">No se ha podido comprobar la conexión.</string>
     <string name="clear_web">Borrar datos web</string>
     <string name="web_cleared">Datos de las webs borrados</string>
+    <string name="notice_title">📶 Antes de empezar</string>
+    <string name="notice_text">Ver la tele en directo gasta muchos datos (alrededor de 1 GB por hora en HD).\n\nTe recomendamos conectar el coche a la zona wifi de tu móvil.\n\nAdemás, las privadas (Antena 3, Telecinco, Cuatro, laSexta…) solo se ven con una conexión española. El 4G del coche puede salir a internet desde otro país y entonces te pedirán un plan internacional de pago.\n\nToca la palabra LeapTV en cualquier momento para ver desde qué país te conectas.</string>
+    <string name="notice_ok">Entendido</string>
+    <string name="notice_never">No volver a mostrar</string>
+    <string name="abroad_warning">Tu conexión sale desde fuera de España (%s): esta cadena puede pedirte un plan internacional. Conecta la wifi del móvil.</string>
 </resources>

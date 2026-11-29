@@ -109,6 +109,8 @@ class MainActivity : AppCompatActivity() {
         showCategories(restore = true)
         status.text = getString(R.string.channels_count, totalChannels())
         refreshOnline()
+        checkCountry()
+        showStartNotice()
 
         val last = prefs.getString("last", null)
         val startList = shownChannels.ifEmpty { categories.firstOrNull()?.channels ?: emptyList() }
@@ -289,6 +291,7 @@ class MainActivity : AppCompatActivity() {
             playStream(ch, 0)
         } else {
             player.stop()
+            warnIfAbroad()
             openWeb(ch.web)
         }
     }
@@ -453,6 +456,39 @@ class MainActivity : AppCompatActivity() {
         if (!on) {
             val pos = shownChannels.indexOfFirst { it.key == current?.key }
             if (pos >= 0) channelList.scrollToPosition(pos)
+        }
+    }
+
+    // ---------- Aviso de datos al abrir ----------
+
+    /** País desde el que sale la conexión ("ES", "NL"...), o null si aún no se sabe. */
+    @Volatile private var countryCode: String? = null
+
+    private fun checkCountry() {
+        Thread {
+            countryCode = runCatching {
+                val conn = java.net.URL("https://ipwho.is/").openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 8000; conn.readTimeout = 8000
+                org.json.JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                    .optString("country_code").ifBlank { null }
+            }.getOrNull()
+        }.start()
+    }
+
+    private fun showStartNotice() {
+        if (prefs.getBoolean("hide_notice", false)) return
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.notice_title)
+            .setMessage(R.string.notice_text)
+            .setPositiveButton(R.string.notice_ok, null)
+            .setNegativeButton(R.string.notice_never) { _, _ -> prefs.edit().putBoolean("hide_notice", true).apply() }
+            .show()
+    }
+
+    private fun warnIfAbroad() {
+        val code = countryCode ?: return
+        if (!code.equals("ES", true)) {
+            Toast.makeText(this, getString(R.string.abroad_warning, code), Toast.LENGTH_LONG).show()
         }
     }
 
