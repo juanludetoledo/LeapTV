@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pantallas grandes (pantalla del coche de 14,6") -->
+<resources>
+    <dimen name="pad">18dp</dimen>
+    <dimen name="pad_small">9dp</dimen>
+    <dimen name="row_height">76dp</dimen>
+    <dimen name="logo_size">56dp</dimen>
+    <dimen name="number_width">40dp</dimen>
+    <dimen name="chip_height">48dp</dimen>
+    <dimen name="spinner">72dp</dimen>
+    <dimen name="button_height">60dp</dimen>
+    <dimen name="title_text">24sp</dimen>
+    <dimen name="channel_text">21sp</dimen>
+    <dimen name="body_text">18sp</dimen>
+    <dimen name="small_text">15sp</dimen>
+</resources>

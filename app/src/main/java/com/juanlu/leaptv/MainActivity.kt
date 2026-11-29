@@ -1,0 +1,494 @@
+package com.juanlu.leaptv
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Rect
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.GestureDetector
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.ui.PlayerView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var root: View
+    private lateinit var sidePanel: View
+    private lateinit var status: TextView
+    private lateinit var categoryList: RecyclerView
+    private lateinit var channelList: RecyclerView
+    private lateinit var playerArea: FrameLayout
+    private lateinit var playerView: PlayerView
+    private lateinit var webContainer: FrameLayout
+    private lateinit var loading: ProgressBar
+    private lateinit var message: TextView
+    private lateinit var overlay: View
+    private lateinit var overlayName: TextView
+    private lateinit var overlayHint: TextView
+    private lateinit var fullscreenButton: TextView
+    private lateinit var backToList: TextView
+
+    private lateinit var player: ExoPlayer
+    private var webView: WebView? = null
+    private var chromeClient: WebChromeClient? = null
+    private var customView: View? = null
+    private var customCallback: WebChromeClient.CustomViewCallback? = null
+
+    private val categoryAdapter = CategoryAdapter { selectCategory(it) }
+    private lateinit var channelAdapter: ChannelAdapter
+
+    private var categories: List<Category> = emptyList()
+    private var shownChannels: List<Channel> = emptyList()
+    private var playingList: List<Channel> = emptyList()
+    private var current: Channel? = null
+    private var streamIndex = 0
+    private var fullscreen = false
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val hideOverlay = Runnable { overlay.visibility = View.GONE }
+
+    private val prefs by lazy { getSharedPreferences("leaptv", Context.MODE_PRIVATE) }
+    private val favorites: MutableSet<String> by lazy {
+        prefs.getStringSet("favorites", emptySet())!!.toMutableSet()
+    }
+
+    private val gestures by lazy {
+        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+            override fun onDoubleTap(e: MotionEvent): Boolean { toggleFullscreen(); return true }
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean { showOverlay(); return true }
+        })
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setContentView(R.layout.activity_main)
+        bindViews()
+        setupSystemBars()
+        setupPlayer()
+        setupLists()
+        setupBack()
+
+        categories = ChannelRepository.loadLocal(this)
+        showCategories(restore = true)
+        status.text = getString(R.string.channels_count, totalChannels())
+        refreshOnline()
+
+        val last = prefs.getString("last", null)
+        val startList = shownChannels.ifEmpty { categories.firstOrNull()?.channels ?: emptyList() }
+        val start = allChannels().firstOrNull { it.key == last && it.isNative }
+            ?: startList.firstOrNull { it.isNative }
+        if (start != null) play(start, startList.takeIf { it.contains(start) } ?: listOf(start))
+    }
+
+    private fun bindViews() {
+        root = findViewById(R.id.root)
+        sidePanel = findViewById(R.id.sidePanel)
+        status = findViewById(R.id.status)
+        categoryList = findViewById(R.id.categoryList)
+        channelList = findViewById(R.id.channelList)
+        playerArea = findViewById(R.id.playerArea)
+        playerView = findViewById(R.id.playerView)
+        webContainer = findViewById(R.id.webContainer)
+        loading = findViewById(R.id.loading)
+        message = findViewById(R.id.message)
+        overlay = findViewById(R.id.overlay)
+        overlayName = findViewById(R.id.overlayName)
+        overlayHint = findViewById(R.id.overlayHint)
+        fullscreenButton = findViewById(R.id.fullscreenButton)
+        backToList = findViewById(R.id.backToList)
+
+        findViewById<View>(R.id.prevButton).setOnClickListener { zap(-1) }
+        findViewById<View>(R.id.nextButton).setOnClickListener { zap(+1) }
+        fullscreenButton.setOnClickListener { toggleFullscreen() }
+        backToList.setOnClickListener { setFullscreen(false) }
+    }
+
+    /** Barras del coche (arriba y abajo) siempre visibles; la app se coloca entre ellas. */
+    private fun setupSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        run {
+            window.statusBarColor = Color.parseColor("#07090D")
+            window.navigationBarColor = Color.parseColor("#07090D")
+        }
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+            show(WindowInsetsCompat.Type.systemBars())
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(b.left, b.top, b.right, b.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+    }
+
+    private fun setupPlayer() {
+        player = ExoPlayer.Builder(this).build().apply {
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                true,
+            )
+            addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(state: Int) {
+                    loading.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
+                    if (state == Player.STATE_READY) message.visibility = View.GONE
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                        player.seekToDefaultPosition(); player.prepare(); return
+                    }
+                    val ch = current ?: return
+                    if (ch.isNative) playStream(ch, streamIndex + 1)
+                }
+            })
+        }
+        playerView.player = player
+        playerView.useController = false
+        playerView.keepScreenOn = true
+    }
+
+    private fun setupLists() {
+        channelAdapter = ChannelAdapter(
+            onClick = { ch -> play(ch, shownChannels) },
+            onLongClick = { ch -> toggleFavorite(ch) },
+            isFavorite = { favorites.contains(it.key) },
+        )
+        categoryList.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
+        categoryList.adapter = categoryAdapter
+        channelList.layoutManager = LinearLayoutManager(this)
+        channelList.adapter = channelAdapter
+    }
+
+    private fun setupBack() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    customView != null -> chromeClient?.onHideCustomView()
+                    fullscreen -> setFullscreen(false)
+                    else -> finish()
+                }
+            }
+        })
+    }
+
+    // ---------- Lista de canales ----------
+
+    private fun allChannels() = categories.flatMap { it.channels }
+    private fun totalChannels() = allChannels().distinctBy { it.key }.size
+
+    private fun categoryNames() = listOf(ChannelRepository.FAVORITES) + categories.map { it.name }
+
+    private fun showCategories(restore: Boolean) {
+        val names = categoryNames()
+        categoryAdapter.items = names
+        val saved = prefs.getString("category", null)
+        var idx = if (restore && saved != null) names.indexOf(saved) else categoryAdapter.selected
+        if (idx < 0 || idx >= names.size) idx = 1.coerceAtMost(names.size - 1)
+        if (idx == 0 && favorites.isEmpty() && names.size > 1) idx = 1
+        selectCategory(idx)
+    }
+
+    private fun selectCategory(index: Int) {
+        if (index < 0) return
+        val names = categoryAdapter.items
+        categoryAdapter.selected = index
+        categoryList.scrollToPosition(index)
+        prefs.edit().putString("category", names.getOrNull(index)).apply()
+        shownChannels = if (index == 0) {
+            allChannels().distinctBy { it.key }.filter { favorites.contains(it.key) }
+        } else {
+            categories.getOrNull(index - 1)?.channels ?: emptyList()
+        }
+        channelAdapter.items = shownChannels
+        channelAdapter.playingKey = current?.key
+        if (index == 0 && shownChannels.isEmpty()) {
+            Toast.makeText(this, R.string.favorites_empty, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun toggleFavorite(ch: Channel) {
+        if (!favorites.remove(ch.key)) favorites.add(ch.key)
+        prefs.edit().putStringSet("favorites", favorites.toSet()).apply()
+        val msg = if (favorites.contains(ch.key)) R.string.fav_added else R.string.fav_removed
+        Toast.makeText(this, getString(msg, ch.name), Toast.LENGTH_SHORT).show()
+        if (categoryAdapter.selected == 0) selectCategory(0) else channelAdapter.notifyDataSetChanged()
+    }
+
+    private fun refreshOnline() {
+        Thread {
+            val fresh = ChannelRepository.fetchOnline(this) ?: return@Thread
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                categories = fresh
+                showCategories(restore = true)
+                status.text = getString(R.string.channels_updated, totalChannels())
+            }
+        }.start()
+    }
+
+    // ---------- Reproducción ----------
+
+    private fun play(ch: Channel, list: List<Channel>) {
+        current = ch
+        playingList = list
+        prefs.edit().putString("last", ch.key).apply()
+        channelAdapter.playingKey = ch.key
+        val pos = shownChannels.indexOfFirst { it.key == ch.key }
+        if (pos >= 0) channelList.scrollToPosition(pos)
+        overlayName.text = ch.name
+        message.visibility = View.GONE
+        showOverlay()
+        if (ch.isNative) {
+            closeWeb()
+            playStream(ch, 0)
+        } else {
+            player.stop()
+            openWeb(ch.web)
+        }
+    }
+
+    private fun playStream(ch: Channel, index: Int) {
+        streamIndex = index
+        if (index >= ch.streams.size) {
+            player.stop()
+            if (ch.web.isNotBlank()) {
+                Toast.makeText(this, getString(R.string.fallback_web, ch.name), Toast.LENGTH_LONG).show()
+                openWeb(ch.web)
+            } else {
+                showMessage(getString(R.string.no_signal, ch.name))
+            }
+            return
+        }
+        playerView.visibility = View.VISIBLE
+        val headers = mutableMapOf<String, String>()
+        ch.referer?.let { headers["Referer"] = it; headers["Origin"] = it.trimEnd('/') }
+        val dataSource = DefaultHttpDataSource.Factory()
+            .setUserAgent(USER_AGENT)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(15_000)
+            .setDefaultRequestProperties(headers)
+        val item = MediaItem.Builder()
+            .setUri(ch.streams[index])
+            .setMimeType(MimeTypes.APPLICATION_M3U8)
+            .build()
+        player.setMediaSource(HlsMediaSource.Factory(dataSource).createMediaSource(item))
+        player.prepare()
+        player.playWhenReady = true
+    }
+
+    /** Cambia al canal anterior/siguiente de la lista desde la que se eligió. */
+    private fun zap(step: Int) {
+        val list = playingList.ifEmpty { shownChannels }
+        if (list.isEmpty()) return
+        val i = list.indexOfFirst { it.key == current?.key }
+        val next = list[((if (i < 0) 0 else i + step) % list.size + list.size) % list.size]
+        play(next, list)
+    }
+
+    private fun showMessage(text: String) {
+        message.text = text
+        message.visibility = View.VISIBLE
+        loading.visibility = View.GONE
+    }
+
+    // ---------- Web oficial (privadas) ----------
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun ensureWebView(): WebView {
+        webView?.let { return it }
+        val wv = WebView(this)
+        wv.setBackgroundColor(Color.parseColor("#07090D"))
+        wv.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            setSupportZoom(false)
+            builtInZoomControls = false
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(false)
+            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            userAgentString = DESKTOP_UA
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+        wv.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString() ?: return false
+                return !(url.startsWith("http://") || url.startsWith("https://"))
+            }
+            override fun onPageFinished(view: WebView?, url: String?) {
+                loading.visibility = View.GONE
+                CookieManager.getInstance().flush()
+            }
+        }
+        val chrome = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                // Necesario para el DRM (Widevine) de los directos oficiales
+                val wanted = request.resources.filter { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }
+                if (wanted.isNotEmpty()) request.grant(wanted.toTypedArray()) else request.deny()
+            }
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                if (customView != null) { callback.onCustomViewHidden(); return }
+                customView = view
+                customCallback = callback
+                wv.visibility = View.GONE
+                webContainer.addView(view, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+            override fun onHideCustomView() {
+                val v = customView ?: return
+                webContainer.removeView(v)
+                customView = null
+                wv.visibility = View.VISIBLE
+                customCallback?.onCustomViewHidden()
+                customCallback = null
+            }
+        }
+        wv.webChromeClient = chrome
+        chromeClient = chrome
+        webContainer.addView(wv, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        webView = wv
+        return wv
+    }
+
+    private fun openWeb(url: String) {
+        playerView.visibility = View.INVISIBLE
+        webContainer.visibility = View.VISIBLE
+        loading.visibility = View.VISIBLE
+        val wv = ensureWebView()
+        wv.onResume()
+        wv.loadUrl(url)
+    }
+
+    private fun closeWeb() {
+        chromeClient?.onHideCustomView()
+        webView?.loadUrl("about:blank")
+        webView?.onPause()
+        webContainer.visibility = View.GONE
+    }
+
+    // ---------- Pantalla completa / gestos ----------
+
+    private fun toggleFullscreen() = setFullscreen(!fullscreen)
+
+    private fun setFullscreen(on: Boolean) {
+        fullscreen = on
+        sidePanel.visibility = if (on) View.GONE else View.VISIBLE
+        backToList.visibility = if (on) View.VISIBLE else View.GONE
+        fullscreenButton.setText(if (on) R.string.minimize else R.string.maximize)
+        showOverlay()
+        if (!on) {
+            val pos = shownChannels.indexOfFirst { it.key == current?.key }
+            if (pos >= 0) channelList.scrollToPosition(pos)
+        }
+    }
+
+    private fun showOverlay() {
+        overlayHint.setText(if (fullscreen) R.string.hint_fullscreen else R.string.hint_normal)
+        overlay.visibility = View.VISIBLE
+        handler.removeCallbacks(hideOverlay)
+        handler.postDelayed(hideOverlay, 4000)
+    }
+
+    private val playerRect = Rect()
+    private val buttonRect = Rect()
+
+    private fun touches(v: View, x: Int, y: Int): Boolean =
+        v.visibility == View.VISIBLE && v.getGlobalVisibleRect(buttonRect) && buttonRect.contains(x, y)
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val x = ev.rawX.toInt(); val y = ev.rawY.toInt()
+        playerArea.getGlobalVisibleRect(playerRect)
+        // Los botones (canal +/-, minimizar) no cuentan como doble toque
+        if (playerRect.contains(x, y) && !touches(overlay, x, y) && !touches(backToList, x, y)) {
+            gestures.onTouchEvent(ev)
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        when (keyCode) {
+            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT -> { zap(+1); return true }
+            KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { zap(-1); return true }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    // ---------- Ciclo de vida ----------
+
+    override fun onResume() {
+        super.onResume()
+        WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
+        if (current?.isNative == true) player.play() else webView?.onResume()
+    }
+
+    override fun onPause() {
+        CookieManager.getInstance().flush()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        player.pause()
+        webView?.onPause()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        player.release()
+        webView?.destroy()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
+        private const val DESKTOP_UA =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+    }
+}

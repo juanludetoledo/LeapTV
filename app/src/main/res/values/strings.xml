@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LeapTV</string>
+    <string name="channels_count">%d canales</string>
+    <string name="channels_updated">%d canales · lista actualizada</string>
+    <string name="prev">◀ Canal</string>
+    <string name="next">Canal ▶</string>
+    <string name="maximize">⛶ Ampliar</string>
+    <string name="minimize">▣ Minimizar</string>
+    <string name="back_to_list">☰ Canales</string>
+    <string name="badge_web">WEB</string>
+    <string name="hint_normal">Doble toque: pantalla completa · Mantén pulsado un canal: favorito</string>
+    <string name="hint_fullscreen">Doble toque o ☰ Canales: volver a la lista</string>
+    <string name="favorites_empty">Aún no tienes favoritos: mantén pulsado un canal para añadirlo</string>
+    <string name="fav_added">%s añadido a favoritos</string>
+    <string name="fav_removed">%s quitado de favoritos</string>
+    <string name="fallback_web">%s: el directo no responde, abriendo su web oficial</string>
+    <string name="no_signal">%s no está emitiendo ahora mismo o no responde. Prueba otro canal.</string>
+</resources>

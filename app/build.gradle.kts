@@ -1,0 +1,60 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.juanlu.leaptv"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.juanlu.leaptv"
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        create("leaptv") {
+            storeFile = file("leaptv.jks")
+            storePassword = System.getenv("LEAPTV_STORE_PASSWORD") ?: "leaptv2026"
+            keyAlias = "leaptv"
+            keyPassword = System.getenv("LEAPTV_KEY_PASSWORD") ?: "leaptv2026"
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("leaptv")
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("leaptv")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    lint {
+        abortOnError = false
+        checkReleaseBuilds = false
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    val media3 = "1.5.1"
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
+    implementation("androidx.media3:media3-datasource:$media3")
+    implementation("io.coil-kt:coil:2.7.0")
+}

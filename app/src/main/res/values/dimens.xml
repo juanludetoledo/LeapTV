@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="pad">12dp</dimen>
+    <dimen name="pad_small">6dp</dimen>
+    <dimen name="row_height">58dp</dimen>
+    <dimen name="logo_size">42dp</dimen>
+    <dimen name="number_width">30dp</dimen>
+    <dimen name="chip_height">36dp</dimen>
+    <dimen name="spinner">48dp</dimen>
+    <dimen name="button_height">44dp</dimen>
+    <dimen name="title_text">18sp</dimen>
+    <dimen name="channel_text">16sp</dimen>
+    <dimen name="body_text">14sp</dimen>
+    <dimen name="small_text">12sp</dimen>
+</resources>
