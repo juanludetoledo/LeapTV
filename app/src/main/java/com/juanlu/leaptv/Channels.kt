@@ -62,6 +62,50 @@ object ChannelRepository {
         }
     }.getOrNull()
 
+    /** Emisiones de radio públicas de RTVE. */
+    fun radio(): Category = Category("Radio", listOf(
+        Channel("RNE para todos", "", "", listOf("https://rtvelivestream.rtve.es/rtvesec/rne/rne_para_todos_main.m3u8"), null),
+    ))
+
+    /** Descarga una lista M3U que el usuario pega (de su propio proveedor). Devuelve null si falla. */
+    fun fetchM3U(url: String): String? = runCatching {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10000
+            readTimeout = 20000
+            setRequestProperty("User-Agent", "LeapTV/1.0 (Android)")
+        }
+        try {
+            if (conn.responseCode != 200) null else conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
+
+    /** Lee una lista M3U estándar: #EXTINF (nombre, logo y grupo) seguido de la URL del stream. */
+    fun parseM3U(text: String): List<Category> {
+        val groups = LinkedHashMap<String, MutableList<Channel>>()
+        var pending: Triple<String, String, String>? = null
+        val logoRe = Regex("tvg-logo=\"([^\"]*)\"")
+        val groupRe = Regex("group-title=\"([^\"]*)\"")
+        for (raw in text.lines()) {
+            val line = raw.trim()
+            if (line.startsWith("#EXTINF")) {
+                val name = line.substringAfterLast(',').trim().ifBlank { "Canal" }
+                val logo = logoRe.find(line)?.groupValues?.get(1).orEmpty()
+                val group = groupRe.find(line)?.groupValues?.get(1)?.ifBlank { null } ?: "Mi lista"
+                pending = Triple(name, logo, group)
+                continue
+            }
+            val p = pending
+            if (p != null && line.startsWith("http")) {
+                groups.getOrPut(p.third) { mutableListOf() }
+                    .add(Channel(p.first, p.second, "", listOf(line), null))
+                pending = null
+            }
+        }
+        return groups.map { Category(it.key, it.value) }
+    }
+
     fun parse(json: String): List<Category> {
         val root = JSONObject(json)
         val countries = root.optJSONArray("countries") ?: JSONArray()

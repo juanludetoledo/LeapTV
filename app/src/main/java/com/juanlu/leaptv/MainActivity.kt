@@ -30,18 +30,18 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import java.io.File
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MainActivity : AppCompatActivity() {
@@ -105,10 +105,12 @@ class MainActivity : AppCompatActivity() {
         setupLists()
         setupBack()
 
-        categories = ChannelRepository.loadLocal(this)
+        userCategories = readUserCache()
+        applyCategories(ChannelRepository.loadLocal(this))
         showCategories(restore = true)
         status.text = getString(R.string.channels_count, totalChannels())
         refreshOnline()
+        loadUserList(notify = false)
         checkCountry()
         showStartNotice()
 
@@ -143,6 +145,7 @@ class MainActivity : AppCompatActivity() {
         formatButton.setOnClickListener { cycleFormat() }
         backToList.setOnClickListener { setFullscreen(false) }
         findViewById<View>(R.id.appTitle).setOnClickListener { showConnectionInfo() }
+        findViewById<View>(R.id.settingsButton).setOnClickListener { showMyListDialog() }
     }
 
     /** Barras del coche (arriba y abajo) siempre visibles; la app se coloca entre ellas. */
@@ -267,7 +270,7 @@ class MainActivity : AppCompatActivity() {
             val fresh = ChannelRepository.fetchOnline(this) ?: return@Thread
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                categories = fresh
+                applyCategories(fresh)
                 showCategories(restore = true)
                 status.text = getString(R.string.channels_updated, totalChannels())
             }
@@ -317,11 +320,8 @@ class MainActivity : AppCompatActivity() {
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
             .setDefaultRequestProperties(headers)
-        val item = MediaItem.Builder()
-            .setUri(ch.streams[index])
-            .setMimeType(MimeTypes.APPLICATION_M3U8)
-            .build()
-        player.setMediaSource(HlsMediaSource.Factory(dataSource).createMediaSource(item))
+        // Sirve tanto HLS (m3u8) como streams directos (ts, mp4) de listas propias
+        player.setMediaSource(DefaultMediaSourceFactory(dataSource).createMediaSource(MediaItem.fromUri(ch.streams[index])))
         player.prepare()
         player.playWhenReady = true
     }
@@ -516,6 +516,88 @@ class MainActivity : AppCompatActivity() {
         if (!code.equals("ES", true)) {
             Toast.makeText(this, getString(R.string.abroad_warning, code), Toast.LENGTH_LONG).show()
         }
+    }
+
+    // ---------- Mi lista M3U (la del propio usuario) ----------
+
+    private var baseCategories: List<Category> = emptyList()
+    private var userCategories: List<Category> = emptyList()
+    private val userCacheFile by lazy { File(filesDir, "user_m3u.m3u") }
+
+    /** Lo que se ve en la app: canales oficiales, Radio y Mi lista (si la hay). */
+    private fun applyCategories(base: List<Category>) {
+        baseCategories = base
+        categories = base + ChannelRepository.radio() + userCategories
+    }
+
+    private fun readUserCache(): List<Category> = runCatching {
+        if (userCacheFile.exists()) ChannelRepository.parseM3U(userCacheFile.readText()) else emptyList()
+    }.getOrDefault(emptyList())
+
+    private fun loadUserList(notify: Boolean) {
+        val url = prefs.getString("user_m3u", null)
+        if (url.isNullOrBlank()) {
+            if (userCategories.isNotEmpty()) removeUserList()
+            return
+        }
+        Thread {
+            val text = ChannelRepository.fetchM3U(url)
+            if (text == null) {
+                runOnUiThread {
+                    if (notify && !isFinishing) Toast.makeText(this, R.string.my_list_error, Toast.LENGTH_LONG).show()
+                }
+                return@Thread
+            }
+            runCatching { userCacheFile.writeText(text) }
+            val parsed = ChannelRepository.parseM3U(text)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                userCategories = parsed
+                applyCategories(baseCategories)
+                showCategories(restore = true)
+                if (notify) {
+                    val n = parsed.sumOf { it.channels.size }
+                    Toast.makeText(this, getString(R.string.my_list_saved, n), Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun removeUserList() {
+        prefs.edit().remove("user_m3u").apply()
+        userCacheFile.delete()
+        userCategories = emptyList()
+        applyCategories(baseCategories)
+        showCategories(restore = true)
+    }
+
+    private fun showMyListDialog() {
+        val input = android.widget.EditText(this).apply {
+            hint = getString(R.string.my_list_hint)
+            setText(prefs.getString("user_m3u", "") ?: "")
+            setSingleLine(true)
+            setTextColor(Color.parseColor("#F8FAFC"))
+            setHintTextColor(Color.parseColor("#64748B"))
+            val pad = (16 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.my_list_title)
+            .setMessage(R.string.my_list_help)
+            .setView(input)
+            .setPositiveButton(R.string.my_list_save) { _, _ ->
+                val url = input.text.toString().trim()
+                if (url.isBlank()) {
+                    removeUserList()
+                } else {
+                    prefs.edit().putString("user_m3u", url).apply()
+                    loadUserList(notify = true)
+                }
+            }
+            .setNeutralButton(R.string.my_list_remove) { _, _ -> removeUserList() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        bigDialog(dialog)
     }
 
     // ---------- Diagnóstico de conexión ----------
