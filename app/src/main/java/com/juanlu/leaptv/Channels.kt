@@ -81,9 +81,13 @@ object ChannelRepository {
         }
     }.getOrNull()
 
-    /** Lee una lista M3U estándar: #EXTINF (nombre, logo y grupo) seguido de la URL del stream. */
+    /**
+     * Lee una lista M3U estándar. Los canales con el mismo nombre y grupo se unen en uno solo:
+     * cada URL pasa a ser una fuente alternativa del mismo canal.
+     */
     fun parseM3U(text: String): List<Category> {
         val groups = LinkedHashMap<String, MutableList<Channel>>()
+        val positions = HashMap<String, Int>()
         var pending: Triple<String, String, String>? = null
         val logoRe = Regex("tvg-logo=\"([^\"]*)\"")
         val groupRe = Regex("group-title=\"([^\"]*)\"")
@@ -98,9 +102,17 @@ object ChannelRepository {
             }
             val p = pending
             if (p != null && line.startsWith("http")) {
-                groups.getOrPut(p.third) { mutableListOf() }
-                    .add(Channel(p.first, p.second, "", listOf(line), null))
                 pending = null
+                val list = groups.getOrPut(p.third) { mutableListOf() }
+                val key = p.third + "\u0000" + p.first.lowercase().filter { it.isLetterOrDigit() }
+                val idx = positions[key]
+                if (idx != null) {
+                    val old = list[idx]
+                    if (line !in old.streams) list[idx] = old.copy(streams = old.streams + line)
+                } else {
+                    positions[key] = list.size
+                    list.add(Channel(p.first, p.second, "", listOf(line), null))
+                }
             }
         }
         return groups.map { Category(it.key, it.value) }

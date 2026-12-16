@@ -61,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var overlayHint: TextView
     private lateinit var fullscreenButton: TextView
     private lateinit var formatButton: TextView
+    private lateinit var sourceButton: TextView
     private lateinit var backToList: TextView
 
     private lateinit var player: ExoPlayer
@@ -137,12 +138,14 @@ class MainActivity : AppCompatActivity() {
         overlayHint = findViewById(R.id.overlayHint)
         fullscreenButton = findViewById(R.id.fullscreenButton)
         formatButton = findViewById(R.id.formatButton)
+        sourceButton = findViewById(R.id.sourceButton)
         backToList = findViewById(R.id.backToList)
 
         findViewById<View>(R.id.prevButton).setOnClickListener { zap(-1) }
         findViewById<View>(R.id.nextButton).setOnClickListener { zap(+1) }
         fullscreenButton.setOnClickListener { toggleFullscreen() }
         formatButton.setOnClickListener { cycleFormat() }
+        sourceButton.setOnClickListener { nextSource() }
         backToList.setOnClickListener { setFullscreen(false) }
         findViewById<View>(R.id.appTitle).setOnClickListener { showConnectionInfo() }
         findViewById<View>(R.id.settingsButton).setOnClickListener { showMyListDialog() }
@@ -312,6 +315,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         playerView.visibility = View.VISIBLE
+        updateSourceButton()
         val headers = mutableMapOf<String, String>()
         ch.referer?.let { headers["Referer"] = it; headers["Origin"] = it.trimEnd('/') }
         val dataSource = DefaultHttpDataSource.Factory()
@@ -324,6 +328,22 @@ class MainActivity : AppCompatActivity() {
         player.setMediaSource(DefaultMediaSourceFactory(dataSource).createMediaSource(MediaItem.fromUri(ch.streams[index])))
         player.prepare()
         player.playWhenReady = true
+    }
+
+    /** Pasa a la siguiente fuente del mismo canal (útil si una URL deja de funcionar). */
+    private fun nextSource() {
+        val ch = current ?: return
+        if (!ch.isNative || ch.streams.size < 2) return
+        val n = (streamIndex + 1) % ch.streams.size
+        Toast.makeText(this, getString(R.string.source_changed, n + 1, ch.streams.size), Toast.LENGTH_SHORT).show()
+        playStream(ch, n)
+    }
+
+    private fun updateSourceButton() {
+        val ch = current
+        val show = ch != null && ch.isNative && ch.streams.size > 1
+        sourceButton.visibility = if (show && fullscreen) View.VISIBLE else View.GONE
+        if (show && ch != null) sourceButton.text = getString(R.string.source_button, streamIndex + 1, ch.streams.size)
     }
 
     /** Cambia al canal anterior/siguiente de la lista desde la que se eligió. */
@@ -656,6 +676,7 @@ class MainActivity : AppCompatActivity() {
         }
         formatButton.setText(when (format) { 0 -> R.string.format_zoom; 2 -> R.string.format_fill; else -> R.string.format_fit })
         formatButton.visibility = if (fullscreen) View.VISIBLE else View.GONE
+        updateSourceButton()
     }
 
     private fun cycleFormat() {

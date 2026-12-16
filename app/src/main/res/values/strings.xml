@@ -40,4 +40,6 @@
     <string name="my_list_remove">Quitar lista</string>
     <string name="my_list_saved">Mi lista cargada: %d canales</string>
     <string name="my_list_error">No se pudo descargar la lista. Revisa la URL y la conexión.</string>
+    <string name="source_button">▤ Fuente %1$d/%2$d</string>
+    <string name="source_changed">Probando la fuente %1$d de %2$d</string>
 </resources>

@@ -89,6 +89,12 @@
             android:text="@string/next" />
 
         <TextView
+            android:id="@+id/sourceButton"
+            style="@style/OverlayButton"
+            android:text="@string/source_button"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/formatButton"
             style="@style/OverlayButton"
             android:text="@string/format_zoom"
