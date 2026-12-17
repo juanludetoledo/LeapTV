@@ -84,6 +84,8 @@ class MainActivity : AppCompatActivity() {
     private val hideOverlay = Runnable { overlay.visibility = View.GONE }
 
     private val prefs by lazy { getSharedPreferences("leaptv", Context.MODE_PRIVATE) }
+    /** Modo conducción: solo audio. Lo decide el usuario en Ajustes; por defecto desactivado. */
+    private val drivingMode: Boolean get() = prefs.getBoolean("driving_mode", false)
     private val favorites: MutableSet<String> by lazy {
         prefs.getStringSet("favorites", emptySet())!!.toMutableSet()
     }
@@ -99,6 +101,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Siempre se arranca con vídeo; el modo conducción lo activa el usuario cuando quiera
+        prefs.edit().putBoolean("driving_mode", false).apply()
         setContentView(R.layout.activity_main)
         bindViews()
         setupSystemBars()
@@ -148,7 +152,7 @@ class MainActivity : AppCompatActivity() {
         sourceButton.setOnClickListener { nextSource() }
         backToList.setOnClickListener { setFullscreen(false) }
         findViewById<View>(R.id.appTitle).setOnClickListener { showConnectionInfo() }
-        findViewById<View>(R.id.settingsButton).setOnClickListener { showMyListDialog() }
+        findViewById<View>(R.id.settingsButton).setOnClickListener { showSettingsDialog() }
         findViewById<View>(R.id.creditsButton).setOnClickListener { showCredits() }
     }
 
@@ -184,7 +188,7 @@ class MainActivity : AppCompatActivity() {
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
                     loading.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
-                    if (state == Player.STATE_READY) message.visibility = View.GONE
+                    if (state == Player.STATE_READY && !drivingMode) message.visibility = View.GONE
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
@@ -231,15 +235,19 @@ class MainActivity : AppCompatActivity() {
     private fun allChannels() = categories.flatMap { it.channels }
     private fun totalChannels() = allChannels().distinctBy { it.key }.size
 
-    private fun categoryNames() = listOf(ChannelRepository.FAVORITES) + categories.map { it.name }
+    /** Orden de las categorías: 0 = Favoritos, 1 = Recientes, desde 2 las de la lista. */
+    private val firstCategory = 2
+
+    private fun categoryNames() =
+        listOf(ChannelRepository.FAVORITES, getString(R.string.recent_name)) + categories.map { it.name }
 
     private fun showCategories(restore: Boolean) {
         val names = categoryNames()
         categoryAdapter.items = names
         val saved = prefs.getString("category", null)
         var idx = if (restore && saved != null) names.indexOf(saved) else categoryAdapter.selected
-        if (idx < 0 || idx >= names.size) idx = 1.coerceAtMost(names.size - 1)
-        if (idx == 0 && favorites.isEmpty() && names.size > 1) idx = 1
+        if (idx < 0 || idx >= names.size) idx = firstCategory.coerceAtMost(names.size - 1)
+        if (idx == 0 && favorites.isEmpty() && names.size > firstCategory) idx = firstCategory
         selectCategory(idx)
     }
 
@@ -249,16 +257,28 @@ class MainActivity : AppCompatActivity() {
         categoryAdapter.selected = index
         categoryList.scrollToPosition(index)
         prefs.edit().putString("category", names.getOrNull(index)).apply()
-        shownChannels = if (index == 0) {
-            allChannels().distinctBy { it.key }.filter { favorites.contains(it.key) }
-        } else {
-            categories.getOrNull(index - 1)?.channels ?: emptyList()
+        shownChannels = when (index) {
+            0 -> allChannels().distinctBy { it.key }.filter { favorites.contains(it.key) }
+            1 -> recentKeys().mapNotNull { key -> allChannels().firstOrNull { it.key == key } }
+            else -> categories.getOrNull(index - firstCategory)?.channels ?: emptyList()
         }
         channelAdapter.items = shownChannels
         channelAdapter.playingKey = current?.key
         if (index == 0 && shownChannels.isEmpty()) {
             Toast.makeText(this, R.string.favorites_empty, Toast.LENGTH_LONG).show()
         }
+        if (index == 1 && shownChannels.isEmpty()) {
+            Toast.makeText(this, R.string.recent_empty, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Últimos canales vistos, el más reciente primero (máximo 20). */
+    private fun recentKeys(): List<String> =
+        (prefs.getString("recent", "") ?: "").split("\n").filter { it.isNotBlank() }
+
+    private fun addRecent(key: String) {
+        val list = (listOf(key) + recentKeys().filter { it != key }).take(20)
+        prefs.edit().putString("recent", list.joinToString("\n")).apply()
     }
 
     private fun toggleFavorite(ch: Channel) {
@@ -287,6 +307,7 @@ class MainActivity : AppCompatActivity() {
         current = ch
         playingList = list
         prefs.edit().putString("last", ch.key).apply()
+        addRecent(ch.key)
         channelAdapter.playingKey = ch.key
         val pos = shownChannels.indexOfFirst { it.key == ch.key }
         if (pos >= 0) channelList.scrollToPosition(pos)
@@ -296,6 +317,12 @@ class MainActivity : AppCompatActivity() {
         if (ch.isNative) {
             closeWeb()
             playStream(ch, 0)
+            if (drivingMode) showMessage(getString(R.string.driving_on_text))
+        } else if (drivingMode) {
+            // Las web oficiales solo se ven con imagen: no se abren en modo conducción
+            player.stop()
+            closeWeb()
+            showMessage(getString(R.string.driving_web_text))
         } else {
             player.stop()
             warnIfAbroad()
@@ -307,7 +334,7 @@ class MainActivity : AppCompatActivity() {
         streamIndex = index
         if (index >= ch.streams.size) {
             player.stop()
-            if (ch.web.isNotBlank()) {
+            if (ch.web.isNotBlank() && !drivingMode) {
                 Toast.makeText(this, getString(R.string.fallback_web, ch.name), Toast.LENGTH_LONG).show()
                 openWeb(ch.web)
             } else {
@@ -315,7 +342,8 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
-        playerView.visibility = View.VISIBLE
+        // En modo conducción el vídeo se oculta pero el audio sigue sonando
+        playerView.visibility = if (drivingMode) View.INVISIBLE else View.VISIBLE
         updateSourceButton()
         val headers = mutableMapOf<String, String>()
         ch.referer?.let { headers["Referer"] = it; headers["Origin"] = it.trimEnd('/') }
@@ -360,6 +388,105 @@ class MainActivity : AppCompatActivity() {
         message.text = text
         message.visibility = View.VISIBLE
         loading.visibility = View.GONE
+    }
+
+    // ---------- Ajustes ----------
+
+    /** Minutos del apagado automático elegido en Ajustes (0 = desactivado). No se guarda: vuelve a 0 al cerrar la app. */
+    private var sleepMinutes = 0
+    private val sleepStop = Runnable {
+        player.stop()
+        closeWeb()
+        finish()
+    }
+
+    /** Ajustes: modo conducción, apagado automático y listas M3U. */
+    private fun showSettingsDialog() {
+        val sleepLabel = if (sleepMinutes == 0) getString(R.string.sleep_off) else getString(R.string.sleep_minutes_fmt, sleepMinutes)
+        val items = arrayOf(
+            getString(R.string.settings_item_driving, getString(if (drivingMode) R.string.settings_state_on else R.string.settings_state_off)),
+            getString(R.string.settings_item_sleep, sleepLabel),
+            getString(R.string.settings_lists),
+        )
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.settings_title)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showDrivingDialog()
+                    1 -> showSleepDialog()
+                    2 -> showMyListDialog()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        bigDialog(dialog)
+    }
+
+    /** Modo conducción: vídeo completo o solo audio. */
+    private fun showDrivingDialog() {
+        val options = arrayOf(getString(R.string.settings_driving_off), getString(R.string.settings_driving_on))
+        var choice = if (drivingMode) 1 else 0
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.settings_driving_title)
+            .setMessage(R.string.settings_message)
+            .setSingleChoiceItems(options, choice) { _, which -> choice = which }
+            .setPositiveButton(R.string.settings_save) { _, _ ->
+                val changed = (choice == 1) != drivingMode
+                prefs.edit().putBoolean("driving_mode", choice == 1).apply()
+                if (changed) applyDrivingMode()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        bigDialog(dialog)
+    }
+
+    /** Apagado automático: al terminar el tiempo se para la reproducción y se cierra la app. */
+    private fun showSleepDialog() {
+        val labels = arrayOf(
+            getString(R.string.sleep_off), getString(R.string.sleep_minutes_fmt, 15),
+            getString(R.string.sleep_minutes_fmt, 30), getString(R.string.sleep_hour_fmt, 1),
+            getString(R.string.sleep_hour_min_fmt, 1, 30), getString(R.string.sleep_hour_fmt, 2),
+        )
+        val values = intArrayOf(0, 15, 30, 60, 90, 120)
+        var choice = values.indexOf(sleepMinutes).coerceAtLeast(0)
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.sleep_title)
+            .setMessage(R.string.sleep_message)
+            .setSingleChoiceItems(labels, choice) { _, which -> choice = which }
+            .setPositiveButton(R.string.settings_save) { _, _ -> setSleepTimer(values[choice]) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        bigDialog(dialog)
+    }
+
+    private fun setSleepTimer(minutes: Int) {
+        handler.removeCallbacks(sleepStop)
+        sleepMinutes = minutes
+        if (minutes == 0) {
+            Toast.makeText(this, R.string.sleep_cancelled, Toast.LENGTH_SHORT).show()
+            return
+        }
+        handler.postDelayed(sleepStop, minutes * 60_000L)
+        Toast.makeText(this, getString(R.string.sleep_set, minutes), Toast.LENGTH_LONG).show()
+    }
+
+    /** Aplica el modo conducción al canal que se está viendo ahora mismo. */
+    private fun applyDrivingMode() {
+        val ch = current ?: return
+        if (!ch.isNative) {
+            // Una web oficial no puede pasar a solo audio: si se activa, se cierra
+            if (drivingMode) {
+                player.stop(); closeWeb()
+                showMessage(getString(R.string.driving_web_text))
+            } else {
+                // Al desactivarlo, la web oficial que estaba parada vuelve a abrirse
+                play(ch, playingList.ifEmpty { listOf(ch) })
+            }
+            return
+        }
+        playerView.visibility = if (drivingMode) View.INVISIBLE else View.VISIBLE
+        if (drivingMode) showMessage(getString(R.string.driving_on_text))
+        else message.visibility = View.GONE
     }
 
     // ---------- Web oficial (privadas) ----------
@@ -472,6 +599,8 @@ class MainActivity : AppCompatActivity() {
         sidePanel.visibility = if (on) View.GONE else View.VISIBLE
         backToList.visibility = if (on) View.VISIBLE else View.GONE
         fullscreenButton.setText(if (on) R.string.minimize else R.string.maximize)
+        fullscreenButton.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            if (on) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen, 0, 0, 0)
         applyFormat()
         showOverlay()
         if (!on) {

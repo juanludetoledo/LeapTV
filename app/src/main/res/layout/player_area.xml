@@ -81,34 +81,40 @@
         <TextView
             android:id="@+id/prevButton"
             style="@style/OverlayButton"
+            android:drawableStart="@drawable/ic_prev"
             android:text="@string/prev" />
 
         <TextView
             android:id="@+id/nextButton"
             style="@style/OverlayButton"
+            android:drawableStart="@drawable/ic_next"
             android:text="@string/next" />
 
         <TextView
             android:id="@+id/sourceButton"
             style="@style/OverlayButton"
+            android:drawableStart="@drawable/ic_source"
             android:text="@string/source_button"
             android:visibility="gone" />
 
         <TextView
             android:id="@+id/formatButton"
             style="@style/OverlayButton"
+            android:drawableStart="@drawable/ic_format"
             android:text="@string/format_zoom"
             android:visibility="gone" />
 
         <TextView
             android:id="@+id/fullscreenButton"
             style="@style/OverlayButton"
+            android:drawableStart="@drawable/ic_fullscreen"
             android:text="@string/maximize" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/backToList"
         style="@style/OverlayButton"
+        android:drawableStart="@drawable/ic_list"
         android:layout_gravity="bottom|start"
         android:layout_margin="@dimen/pad"
         android:alpha="0.85"
