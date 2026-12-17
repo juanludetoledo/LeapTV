@@ -34,12 +34,15 @@
     <string name="abroad_warning">Tu conexión sale desde fuera de España (%s): esta cadena puede pedirte un plan internacional. Conecta la wifi del móvil.</string>
     <string name="my_list_button">⚙ Mi lista</string>
     <string name="my_list_title">Mi lista M3U</string>
-    <string name="my_list_help">Pega la URL de la lista M3U de tu proveedor de IPTV (de pago, con tu suscripción). La app no trae ninguna lista de fuentes no oficiales.</string>
-    <string name="my_list_hint">https://…/lista.m3u</string>
+    <string name="my_list_help">Pega una URL de lista M3U por línea (de tu proveedor de IPTV, de pago). Si un canal aparece en varias listas, sus enlaces se convierten en fuentes alternativas. La app no trae ninguna lista de fuentes no oficiales.</string>
+    <string name="my_list_hint">https://…/lista1.m3u&#10;https://…/lista2.m3u</string>
     <string name="my_list_save">Guardar</string>
     <string name="my_list_remove">Quitar lista</string>
     <string name="my_list_saved">Mi lista cargada: %d canales</string>
     <string name="my_list_error">No se pudo descargar la lista. Revisa la URL y la conexión.</string>
     <string name="source_button">▤ Fuente %1$d/%2$d</string>
     <string name="source_changed">Probando la fuente %1$d de %2$d</string>
+    <string name="credits_button">♥ Créditos</string>
+    <string name="credits_title">LeapTV</string>
+    <string name="credits_text"><![CDATA[LeapTV lo hace <b>Juan Luis García Ruiz</b> (@juanludetoledo).<br><br>Si te gusta y quieres apoyar el proyecto:<br><br>☕ <a href="https://ko-fi.com/juanludetoledo">ko-fi.com/juanludetoledo</a><br>💶 <a href="https://paypal.me/Juanludetoledo">paypal.me/Juanludetoledo</a><br><br>La app es gratuita. Las emisiones pertenecen a cada cadena: LeapTV solo las reproduce.]]></string>
 </resources>

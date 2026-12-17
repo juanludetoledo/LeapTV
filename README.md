@@ -27,4 +27,6 @@ Enlaces oficiales recopilados por [TDTChannels](https://www.tdtchannels.com). Le
 
 ---
 
-Creado por **Juan Luis García Ruiz** · [@juanludetoledo](https://ko-fi.com/juanludetoledo)
+Creado por **Juan Luis García Ruiz** (@juanludetoledo)
+
+Apoya el proyecto: [Ko-fi](https://ko-fi.com/juanludetoledo) · [PayPal](https://paypal.me/Juanludetoledo)

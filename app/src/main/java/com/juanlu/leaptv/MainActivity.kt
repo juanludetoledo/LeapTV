@@ -149,6 +149,7 @@ class MainActivity : AppCompatActivity() {
         backToList.setOnClickListener { setFullscreen(false) }
         findViewById<View>(R.id.appTitle).setOnClickListener { showConnectionInfo() }
         findViewById<View>(R.id.settingsButton).setOnClickListener { showMyListDialog() }
+        findViewById<View>(R.id.creditsButton).setOnClickListener { showCredits() }
     }
 
     /** Barras del coche (arriba y abajo) siempre visibles; la app se coloca entre ellas. */
@@ -554,22 +555,27 @@ class MainActivity : AppCompatActivity() {
         if (userCacheFile.exists()) ChannelRepository.parseM3U(userCacheFile.readText()) else emptyList()
     }.getOrDefault(emptyList())
 
+    /** Las listas se guardan una URL por línea. Todas se cargan y se unen en una sola. */
+    private fun savedUserUrls(): List<String> =
+        prefs.getString("user_m3u", null).orEmpty().lines().map { it.trim() }.filter { it.startsWith("http") }
+
     private fun loadUserList(notify: Boolean) {
-        val url = prefs.getString("user_m3u", null)
-        if (url.isNullOrBlank()) {
+        val urls = savedUserUrls()
+        if (urls.isEmpty()) {
             if (userCategories.isNotEmpty()) removeUserList()
             return
         }
         Thread {
-            val text = ChannelRepository.fetchM3U(url)
-            if (text == null) {
+            val texts = urls.mapNotNull { ChannelRepository.fetchM3U(it) }
+            if (texts.isEmpty()) {
                 runOnUiThread {
                     if (notify && !isFinishing) Toast.makeText(this, R.string.my_list_error, Toast.LENGTH_LONG).show()
                 }
                 return@Thread
             }
-            runCatching { userCacheFile.writeText(text) }
-            val parsed = ChannelRepository.parseM3U(text)
+            val joined = texts.joinToString("\n")
+            runCatching { userCacheFile.writeText(joined) }
+            val parsed = ChannelRepository.parseM3U(joined)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 userCategories = parsed
@@ -595,7 +601,10 @@ class MainActivity : AppCompatActivity() {
         val input = android.widget.EditText(this).apply {
             hint = getString(R.string.my_list_hint)
             setText(prefs.getString("user_m3u", "") ?: "")
-            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+            maxLines = 8
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
             setTextColor(Color.parseColor("#F8FAFC"))
             setHintTextColor(Color.parseColor("#64748B"))
             val pad = (16 * resources.displayMetrics.density).toInt()
@@ -606,11 +615,11 @@ class MainActivity : AppCompatActivity() {
             .setMessage(R.string.my_list_help)
             .setView(input)
             .setPositiveButton(R.string.my_list_save) { _, _ ->
-                val url = input.text.toString().trim()
-                if (url.isBlank()) {
+                val urls = input.text.toString().lines().map { it.trim() }.filter { it.startsWith("http") }
+                if (urls.isEmpty()) {
                     removeUserList()
                 } else {
-                    prefs.edit().putString("user_m3u", url).apply()
+                    prefs.edit().putString("user_m3u", urls.joinToString("\n")).apply()
                     loadUserList(notify = true)
                 }
             }
@@ -618,6 +627,19 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton(android.R.string.cancel, null)
             .show()
         bigDialog(dialog)
+    }
+
+    // ---------- Créditos y apoyo ----------
+
+    private fun showCredits() {
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.credits_title)
+            .setMessage(androidx.core.text.HtmlCompat.fromHtml(getString(R.string.credits_text), androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY))
+            .setPositiveButton(R.string.notice_ok, null)
+            .show()
+        bigDialog(dialog)
+        dialog.findViewById<TextView>(android.R.id.message)?.movementMethod =
+            android.text.method.LinkMovementMethod.getInstance()
     }
 
     // ---------- Diagnóstico de conexión ----------

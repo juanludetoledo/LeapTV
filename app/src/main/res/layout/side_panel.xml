@@ -37,6 +37,18 @@
             android:textSize="@dimen/small_text" />
 
         <TextView
+            android:id="@+id/creditsButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/pad_small"
+            android:background="@drawable/bg_chip"
+            android:paddingStart="@dimen/pad_small"
+            android:paddingEnd="@dimen/pad_small"
+            android:text="@string/credits_button"
+            android:textColor="@color/chip_text"
+            android:textSize="@dimen/small_text" />
+
+        <TextView
             android:id="@+id/status"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
