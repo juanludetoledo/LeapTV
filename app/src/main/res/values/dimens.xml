@@ -5,7 +5,12 @@
     <dimen name="row_height">68dp</dimen>
     <dimen name="logo_size">50dp</dimen>
     <dimen name="number_width">34dp</dimen>
-    <dimen name="chip_height">44dp</dimen>
+    <dimen name="chip_height">50dp</dimen>
+    <dimen name="chip_text">18sp</dimen>
+    <dimen name="app_title">26sp</dimen>
+    <dimen name="menu_title">26sp</dimen>
+    <dimen name="menu_text">21sp</dimen>
+    <dimen name="menu_sub">16sp</dimen>
     <dimen name="spinner">48dp</dimen>
     <dimen name="button_height">50dp</dimen>
     <dimen name="title_text">22sp</dimen>

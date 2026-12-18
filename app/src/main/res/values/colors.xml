@@ -11,4 +11,10 @@
     <color name="star">#FACC15</color>
     <color name="badge">#334155</color>
     <color name="ic_bg">#0F172A</color>
+    <color name="chip_text">#F8FAFC</color>
+    <color name="amber">#F59E0B</color>
+    <color name="violet">#8B5CF6</color>
+    <color name="sky">#0EA5E9</color>
+    <color name="rose">#F43F5E</color>
+    <color name="emerald">#10B981</color>
 </resources>

@@ -400,63 +400,56 @@ class MainActivity : AppCompatActivity() {
         finish()
     }
 
-    /** Ajustes: modo conducción, apagado automático y listas M3U. */
+    /** Ajustes: un menú grande con modo conducción, apagado automático, listas IPTV y créditos. */
     private fun showSettingsDialog() {
-        val sleepLabel = if (sleepMinutes == 0) getString(R.string.sleep_off) else getString(R.string.sleep_minutes_fmt, sleepMinutes)
-        val items = arrayOf(
-            getString(R.string.settings_item_driving, getString(if (drivingMode) R.string.settings_state_on else R.string.settings_state_off)),
-            getString(R.string.settings_item_sleep, sleepLabel),
-            getString(R.string.settings_lists),
+        val sleepText = if (sleepMinutes == 0) getString(R.string.sleep_off) else getString(R.string.sleep_minutes_fmt, sleepMinutes)
+        val sources = savedSources().size
+        showMenu(
+            title = getString(R.string.settings_title),
+            rows = listOf(
+                MenuRow(R.drawable.ic_car, getColor(R.color.amber), getString(R.string.settings_driving_title),
+                    getString(if (drivingMode) R.string.driving_sub_on else R.string.driving_sub_off)) { showDrivingChoice() },
+                MenuRow(R.drawable.ic_timer, getColor(R.color.violet), getString(R.string.sleep_title), sleepText) { showSleepChoice() },
+                MenuRow(R.drawable.ic_tv, getColor(R.color.accent), getString(R.string.iptv_title),
+                    if (sources == 0) getString(R.string.iptv_count_none) else getString(R.string.iptv_count, sources)) { showIptvDialog() },
+                MenuRow(R.drawable.ic_heart, getColor(R.color.rose), getString(R.string.credits_row), getString(R.string.credits_row_sub)) { showCredits() },
+            ),
+            footer = getString(R.string.settings_footer),
         )
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(R.string.settings_title)
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> showDrivingDialog()
-                    1 -> showSleepDialog()
-                    2 -> showMyListDialog()
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        bigDialog(dialog)
     }
 
-    /** Modo conducción: vídeo completo o solo audio. */
-    private fun showDrivingDialog() {
-        val options = arrayOf(getString(R.string.settings_driving_off), getString(R.string.settings_driving_on))
-        var choice = if (drivingMode) 1 else 0
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(R.string.settings_driving_title)
-            .setMessage(R.string.settings_message)
-            .setSingleChoiceItems(options, choice) { _, which -> choice = which }
-            .setPositiveButton(R.string.settings_save) { _, _ ->
-                val changed = (choice == 1) != drivingMode
-                prefs.edit().putBoolean("driving_mode", choice == 1).apply()
-                if (changed) applyDrivingMode()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        bigDialog(dialog)
+    /** Modo conducción: vídeo completo o solo audio. Se aplica al elegir. */
+    private fun showDrivingChoice() {
+        showChoice(
+            title = getString(R.string.settings_driving_title),
+            message = getString(R.string.settings_message),
+            options = listOf(getString(R.string.settings_driving_off), getString(R.string.settings_driving_on)),
+            selected = if (drivingMode) 1 else 0,
+        ) { choice ->
+            val on = choice == 1
+            val changed = on != drivingMode
+            prefs.edit().putBoolean("driving_mode", on).apply()
+            if (changed) applyDrivingMode()
+        }
     }
 
     /** Apagado automático: al terminar el tiempo se para la reproducción y se cierra la app. */
-    private fun showSleepDialog() {
-        val labels = arrayOf(
-            getString(R.string.sleep_off), getString(R.string.sleep_minutes_fmt, 15),
-            getString(R.string.sleep_minutes_fmt, 30), getString(R.string.sleep_hour_fmt, 1),
-            getString(R.string.sleep_hour_min_fmt, 1, 30), getString(R.string.sleep_hour_fmt, 2),
-        )
+    private fun showSleepChoice() {
         val values = intArrayOf(0, 15, 30, 60, 90, 120)
-        var choice = values.indexOf(sleepMinutes).coerceAtLeast(0)
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(R.string.sleep_title)
-            .setMessage(R.string.sleep_message)
-            .setSingleChoiceItems(labels, choice) { _, which -> choice = which }
-            .setPositiveButton(R.string.settings_save) { _, _ -> setSleepTimer(values[choice]) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        bigDialog(dialog)
+        val labels = listOf(
+            getString(R.string.sleep_off),
+            getString(R.string.sleep_minutes_fmt, 15),
+            getString(R.string.sleep_minutes_fmt, 30),
+            getString(R.string.sleep_hour_fmt, 1),
+            getString(R.string.sleep_hour_min_fmt, 1, 30),
+            getString(R.string.sleep_hour_fmt, 2),
+        )
+        showChoice(
+            title = getString(R.string.sleep_title),
+            message = getString(R.string.sleep_message),
+            options = labels,
+            selected = values.indexOf(sleepMinutes).coerceAtLeast(0),
+        ) { index -> setSleepTimer(values[index]) }
     }
 
     private fun setSleepTimer(minutes: Int) {
@@ -684,12 +677,8 @@ class MainActivity : AppCompatActivity() {
         if (userCacheFile.exists()) ChannelRepository.parseM3U(userCacheFile.readText()) else emptyList()
     }.getOrDefault(emptyList())
 
-    /** Las listas se guardan una URL por línea. Todas se cargan y se unen en una sola. */
-    private fun savedUserUrls(): List<String> =
-        prefs.getString("user_m3u", null).orEmpty().lines().map { it.trim() }.filter { it.startsWith("http") }
-
     private fun loadUserList(notify: Boolean) {
-        val urls = savedUserUrls()
+        val urls = savedSources().map { it.url }
         if (urls.isEmpty()) {
             if (userCategories.isNotEmpty()) removeUserList()
             return
@@ -726,37 +715,117 @@ class MainActivity : AppCompatActivity() {
         showCategories(restore = true)
     }
 
-    private fun showMyListDialog() {
-        val input = android.widget.EditText(this).apply {
-            hint = getString(R.string.my_list_hint)
-            setText(prefs.getString("user_m3u", "") ?: "")
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 3
-            maxLines = 8
-            gravity = android.view.Gravity.TOP or android.view.Gravity.START
-            setTextColor(Color.parseColor("#F8FAFC"))
-            setHintTextColor(Color.parseColor("#64748B"))
-            val pad = (16 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
-        }
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(R.string.my_list_title)
-            .setMessage(R.string.my_list_help)
-            .setView(input)
-            .setPositiveButton(R.string.my_list_save) { _, _ ->
-                val urls = input.text.toString().lines().map { it.trim() }.filter { it.startsWith("http") }
-                if (urls.isEmpty()) {
-                    removeUserList()
-                } else {
-                    prefs.edit().putString("user_m3u", urls.joinToString("\n")).apply()
-                    loadUserList(notify = true)
-                }
+    /** Listas IPTV: añadir (enlace M3U o cuenta Xtream), quitar y actualizar. Todas se unen en una sola. */
+    private fun showIptvDialog() {
+        val sources = savedSources()
+        val palette = listOf(R.color.violet, R.color.amber, R.color.sky, R.color.rose, R.color.emerald)
+        val rows = mutableListOf<MenuRow>()
+        sources.forEachIndexed { index, source ->
+            rows += MenuRow(R.drawable.ic_tv, getColor(palette[index % palette.size]), source.name, hostOf(source.url)) {
+                showSourceActions(index)
             }
-            .setNeutralButton(R.string.my_list_remove) { _, _ -> removeUserList() }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        bigDialog(dialog)
+        }
+        rows += MenuRow(R.drawable.ic_add, getColor(R.color.accent), getString(R.string.iptv_add), getString(R.string.iptv_add_sub)) {
+            showAddSourceChoice()
+        }
+        if (sources.isNotEmpty()) {
+            rows += MenuRow(R.drawable.ic_refresh, getColor(R.color.sky), getString(R.string.iptv_refresh), getString(R.string.iptv_refresh_sub)) {
+                loadUserList(notify = true)
+            }
+        }
+        showMenu(title = getString(R.string.iptv_title), rows = rows, footer = getString(R.string.iptv_legal))
     }
+
+    private fun showSourceActions(index: Int) {
+        val source = savedSources().getOrNull(index) ?: return
+        showMenu(
+            title = source.name,
+            rows = listOf(
+                MenuRow(R.drawable.ic_trash, getColor(R.color.rose), getString(R.string.iptv_remove), hostOf(source.url)) {
+                    val rest = savedSources().filterIndexed { i, _ -> i != index }
+                    saveSources(rest)
+                    if (rest.isEmpty()) removeUserList() else loadUserList(notify = false)
+                    Toast.makeText(this, R.string.iptv_removed, Toast.LENGTH_SHORT).show()
+                },
+            ),
+        )
+    }
+
+    private fun showAddSourceChoice() {
+        showChoice(
+            title = getString(R.string.iptv_type_title),
+            message = getString(R.string.iptv_legal),
+            options = listOf(getString(R.string.iptv_type_m3u), getString(R.string.iptv_type_xtream)),
+            selected = -1,
+        ) { type -> if (type == 0) showAddM3u() else showAddXtream() }
+    }
+
+    private fun showAddM3u() {
+        showForm(
+            title = getString(R.string.iptv_m3u_title),
+            fields = listOf(
+                FormField(getString(R.string.field_name)),
+                FormField(getString(R.string.field_url), url = true),
+            ),
+        ) { v ->
+            val url = v[1]
+            if (!url.startsWith("http")) {
+                Toast.makeText(this, R.string.iptv_invalid, Toast.LENGTH_LONG).show()
+                return@showForm false
+            }
+            addSource(IptvSource(v[0].ifBlank { hostOf(url) }, url))
+            true
+        }
+    }
+
+    /** Cuenta Xtream: se convierte en el enlace M3U estándar del proveedor (get.php). */
+    private fun showAddXtream() {
+        showForm(
+            title = getString(R.string.iptv_xtream_title),
+            fields = listOf(
+                FormField(getString(R.string.field_name)),
+                FormField(getString(R.string.field_server), url = true),
+                FormField(getString(R.string.field_user)),
+                FormField(getString(R.string.field_password), password = true),
+            ),
+        ) { v ->
+            val server = v[1].trimEnd('/')
+            if (!server.startsWith("http") || v[2].isBlank() || v[3].isBlank()) {
+                Toast.makeText(this, R.string.iptv_invalid, Toast.LENGTH_LONG).show()
+                return@showForm false
+            }
+            val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20") }
+            val url = "$server/get.php?username=${enc(v[2])}&password=${enc(v[3])}&type=m3u_plus&output=ts"
+            addSource(IptvSource(v[0].ifBlank { hostOf(server) }, url))
+            true
+        }
+    }
+
+    private fun addSource(source: IptvSource) {
+        saveSources(savedSources() + source)
+        loadUserList(notify = true)
+    }
+
+    /** Una lista por línea: nombre, tabulador y enlace. Las guardadas antes (solo enlace) también valen. */
+    private fun savedSources(): List<IptvSource> =
+        prefs.getString("user_m3u", null).orEmpty().lines().mapNotNull { line ->
+            val parts = line.split("\t", limit = 2)
+            val url = (if (parts.size == 2) parts[1] else parts[0]).trim()
+            if (!url.startsWith("http")) return@mapNotNull null
+            val name = if (parts.size == 2) parts[0].trim() else ""
+            IptvSource(name.ifBlank { hostOf(url) }, url)
+        }
+
+    private fun saveSources(list: List<IptvSource>) {
+        val text = list.joinToString("\n") { source ->
+            source.name.replace('\t', ' ').replace('\n', ' ') + "\t" + source.url
+        }
+        prefs.edit().putString("user_m3u", text).apply()
+    }
+
+    /** Solo el dominio, para mostrarlo sin enseñar usuario ni contraseña de Xtream. */
+    private fun hostOf(url: String): String =
+        runCatching { android.net.Uri.parse(url).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: "enlace M3U"
 
     // ---------- Créditos y apoyo ----------
 

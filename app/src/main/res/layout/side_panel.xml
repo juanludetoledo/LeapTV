@@ -21,20 +21,26 @@
             android:layout_height="wrap_content"
             android:text="@string/app_name"
             android:textColor="@color/accent"
-            android:textSize="@dimen/title_text"
+            android:textSize="@dimen/app_title"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/settingsButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/pad_small"
+            android:layout_marginStart="@dimen/pad"
             android:background="@drawable/bg_chip"
-            android:paddingStart="@dimen/pad_small"
-            android:paddingEnd="@dimen/pad_small"
+            android:drawableStart="@drawable/ic_tune"
+            android:drawablePadding="@dimen/pad_small"
+            android:drawableTint="@color/chip_text"
+            android:gravity="center_vertical"
+            android:paddingStart="@dimen/pad"
+            android:paddingTop="@dimen/pad_small"
+            android:paddingEnd="@dimen/pad"
+            android:paddingBottom="@dimen/pad_small"
             android:text="@string/my_list_button"
             android:textColor="@color/chip_text"
-            android:textSize="@dimen/small_text" />
+            android:textSize="@dimen/chip_text" />
 
         <TextView
             android:id="@+id/creditsButton"
@@ -42,11 +48,17 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/pad_small"
             android:background="@drawable/bg_chip"
-            android:paddingStart="@dimen/pad_small"
-            android:paddingEnd="@dimen/pad_small"
+            android:drawableStart="@drawable/ic_heart"
+            android:drawablePadding="@dimen/pad_small"
+            android:drawableTint="@color/rose"
+            android:gravity="center_vertical"
+            android:paddingStart="@dimen/pad"
+            android:paddingTop="@dimen/pad_small"
+            android:paddingEnd="@dimen/pad"
+            android:paddingBottom="@dimen/pad_small"
             android:text="@string/credits_button"
             android:textColor="@color/chip_text"
-            android:textSize="@dimen/small_text" />
+            android:textSize="@dimen/chip_text" />
 
         <TextView
             android:id="@+id/status"

@@ -9,4 +9,4 @@
     android:paddingStart="@dimen/pad"
     android:paddingEnd="@dimen/pad"
     android:textColor="@color/chip_text"
-    android:textSize="@dimen/body_text" />
+    android:textSize="@dimen/chip_text" />

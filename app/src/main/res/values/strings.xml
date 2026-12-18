@@ -63,9 +63,36 @@
     <string name="my_list_remove">Quitar lista</string>
     <string name="my_list_saved">Mi lista cargada: %d canales</string>
     <string name="my_list_error">No se pudo descargar la lista. Revisa la URL y la conexión.</string>
+    <string name="field_password">Contraseña</string>
     <string name="source_button">Fuente %1$d/%2$d</string>
     <string name="source_changed">Probando la fuente %1$d de %2$d</string>
     <string name="credits_button">♥ Créditos</string>
     <string name="credits_title">LeapTV</string>
+    <string name="close">Cerrar</string>
+    <string name="credits_row">Créditos y apoyo</string>
+    <string name="credits_row_sub">Ko-fi y PayPal</string>
+    <string name="settings_footer">Los cambios se aplican al momento. El modo conducción se desactiva solo cada vez que abres la app.</string>
+    <string name="driving_sub_on">Activado: solo audio, sin imagen</string>
+    <string name="driving_sub_off">Desactivado: vídeo completo</string>
+    <string name="iptv_title">Listas IPTV</string>
+    <string name="iptv_count">%d listas</string>
+    <string name="iptv_count_none">Sin listas todavía</string>
+    <string name="iptv_add">Añadir lista</string>
+    <string name="iptv_add_sub">Enlace M3U o cuenta Xtream</string>
+    <string name="iptv_refresh">Actualizar todas las listas</string>
+    <string name="iptv_refresh_sub">Vuelve a descargar los canales</string>
+    <string name="iptv_remove">Quitar esta lista</string>
+    <string name="iptv_removed">Lista quitada</string>
+    <string name="iptv_legal">Usa solo listas a las que tengas derecho: las de tu proveedor o listas públicas legales. LeapTV no incluye ni recomienda listas piratas.</string>
+    <string name="iptv_type_title">¿Qué tipo de lista?</string>
+    <string name="iptv_type_m3u">Enlace M3U</string>
+    <string name="iptv_type_xtream">Cuenta Xtream (servidor, usuario y contraseña)</string>
+    <string name="iptv_m3u_title">Añadir lista M3U</string>
+    <string name="iptv_xtream_title">Añadir cuenta Xtream</string>
+    <string name="iptv_invalid">Revisa los datos: el enlace o el servidor tiene que empezar por http</string>
+    <string name="field_name">Nombre (por ejemplo, Mi proveedor)</string>
+    <string name="field_url">Enlace M3U (https://…)</string>
+    <string name="field_server">Servidor (http://dominio:puerto)</string>
+    <string name="field_user">Usuario</string>
     <string name="credits_text"><![CDATA[LeapTV lo hace <b>Juan Luis García Ruiz</b> (@juanludetoledo).<br><br>Si te gusta y quieres apoyar el proyecto:<br><br>☕ <a href="https://ko-fi.com/juanludetoledo">ko-fi.com/juanludetoledo</a><br>💶 <a href="https://paypal.me/Juanludetoledo">paypal.me/Juanludetoledo</a><br><br>La app es gratuita. Las emisiones pertenecen a cada cadena: LeapTV solo las reproduce.]]></string>
 </resources>
