@@ -96,4 +96,20 @@
     <string name="field_server">Servidor (http://dominio:puerto)</string>
     <string name="field_user">Usuario</string>
     <string name="credits_text"><![CDATA[LeapTV lo hace <b>Juan Luis García Ruiz</b> (@juanludetoledo).<br><br>Si te gusta y quieres apoyar el proyecto:<br><br>☕ <a href="https://ko-fi.com/juanludetoledo">ko-fi.com/juanludetoledo</a><br>💶 <a href="https://paypal.me/Juanludetoledo">paypal.me/Juanludetoledo</a><br><br>La app es gratuita. Las emisiones pertenecen a cada cadena: LeapTV solo las reproduce.]]></string>
+    <string name="update_row">Buscar actualizaciones</string>
+    <string name="update_row_sub">Versión instalada: %s</string>
+    <string name="update_checking">Buscando actualizaciones…</string>
+    <string name="update_error">No se pudo comprobar. Revisa la conexión.</string>
+    <string name="update_none">Ya tienes la última versión (%s)</string>
+    <string name="update_title">Nueva versión %s disponible</string>
+    <string name="update_download">Descargar</string>
+    <string name="update_download_sub">Elige dónde guardarla, por ejemplo el USB</string>
+    <string name="update_later">Más tarde</string>
+    <string name="update_skip">Saltar esta versión</string>
+    <string name="update_footer">Tienes la %s. Después de descargarla, instálala como siempre desde Vivaldi abriendo el archivo.</string>
+    <string name="update_no_picker">Este equipo no tiene selector de archivos: se abre la página de descarga</string>
+    <string name="update_downloading">Descargando: %d %%</string>
+    <string name="update_failed">No se pudo descargar: %s</string>
+    <string name="update_done_title">Descarga terminada</string>
+    <string name="update_done_text">Se ha guardado %s. Ahora abre Vivaldi, entra en los archivos, elige la carpeta donde la guardaste (por ejemplo el USB) y toca el archivo para instalarla. Tus favoritos, listas y ajustes se conservan.</string>
 </resources>

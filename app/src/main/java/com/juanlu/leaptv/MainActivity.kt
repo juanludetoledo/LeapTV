@@ -24,6 +24,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -118,6 +119,8 @@ class MainActivity : AppCompatActivity() {
         loadUserList(notify = false)
         checkCountry()
         showStartNotice()
+        // Unos segundos después del aviso de inicio, mira si hay versión nueva en GitHub
+        handler.postDelayed({ checkForUpdate(manual = false) }, 8000)
 
         val last = prefs.getString("last", null)
         val startList = shownChannels.ifEmpty { categories.firstOrNull()?.channels ?: emptyList() }
@@ -412,6 +415,8 @@ class MainActivity : AppCompatActivity() {
                 MenuRow(R.drawable.ic_timer, getColor(R.color.violet), getString(R.string.sleep_title), sleepText) { showSleepChoice() },
                 MenuRow(R.drawable.ic_tv, getColor(R.color.accent), getString(R.string.iptv_title),
                     if (sources == 0) getString(R.string.iptv_count_none) else getString(R.string.iptv_count, sources)) { showIptvDialog() },
+                MenuRow(R.drawable.ic_download, getColor(R.color.emerald), getString(R.string.update_row),
+                    getString(R.string.update_row_sub, appVersion())) { checkForUpdate(manual = true) },
                 MenuRow(R.drawable.ic_heart, getColor(R.color.rose), getString(R.string.credits_row), getString(R.string.credits_row_sub)) { showCredits() },
             ),
             footer = getString(R.string.settings_footer),
@@ -833,6 +838,99 @@ class MainActivity : AppCompatActivity() {
         val d = androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(R.string.my_list_error_title)
             .setMessage(details.ifBlank { getString(R.string.my_list_error) })
+            .setPositiveButton(R.string.close, null)
+            .show()
+        bigDialog(d)
+    }
+
+    // ---------- Actualizaciones ----------
+
+    /** Release pendiente de guardar mientras el usuario elige dónde (por ejemplo, el USB). */
+    private var pendingRelease: Release? = null
+
+    /** Selector de archivos del sistema: el usuario elige la carpeta y el nombre del APK. */
+    private val saveApk = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.android.package-archive"),
+    ) { uri -> val r = pendingRelease; if (uri != null && r != null) downloadTo(r, uri) }
+
+    private fun appVersion(): String =
+        runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+
+    /** Consulta GitHub. Al arrancar solo avisa si hay versión nueva y no se descartó; desde Ajustes informa siempre. */
+    private fun checkForUpdate(manual: Boolean) {
+        if (manual) Toast.makeText(this, R.string.update_checking, Toast.LENGTH_SHORT).show()
+        Thread {
+            val release = Updates.latest()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                when {
+                    release == null -> if (manual) Toast.makeText(this, R.string.update_error, Toast.LENGTH_LONG).show()
+                    !Updates.isNewer(release.version, appVersion()) ->
+                        if (manual) Toast.makeText(this, getString(R.string.update_none, appVersion()), Toast.LENGTH_LONG).show()
+                    !manual && prefs.getString("skip_version", null) == release.version -> Unit
+                    else -> showUpdateDialog(release)
+                }
+            }
+        }.start()
+    }
+
+    private fun showUpdateDialog(release: Release) {
+        showMenu(
+            title = getString(R.string.update_title, release.version),
+            rows = listOf(
+                MenuRow(R.drawable.ic_download, getColor(R.color.emerald), getString(R.string.update_download),
+                    getString(R.string.update_download_sub)) { pickWhereToSave(release) },
+                MenuRow(R.drawable.ic_timer, getColor(R.color.violet), getString(R.string.update_later), null) { },
+                MenuRow(R.drawable.ic_trash, getColor(R.color.rose), getString(R.string.update_skip), null) {
+                    prefs.edit().putString("skip_version", release.version).apply()
+                },
+            ),
+            footer = getString(R.string.update_footer, appVersion()),
+        )
+    }
+
+    private fun pickWhereToSave(release: Release) {
+        pendingRelease = release
+        try {
+            saveApk.launch(release.apkName)
+        } catch (e: android.content.ActivityNotFoundException) {
+            // El coche no tiene selector de archivos: queda la página de descargas en el navegador
+            Toast.makeText(this, R.string.update_no_picker, Toast.LENGTH_LONG).show()
+            runCatching {
+                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(release.pageUrl)))
+            }
+        }
+    }
+
+    private fun downloadTo(release: Release, uri: android.net.Uri) {
+        val progress = Toast.makeText(this, getString(R.string.update_downloading, 0), Toast.LENGTH_SHORT)
+        progress.show()
+        Thread {
+            val result = runCatching {
+                val out = contentResolver.openOutputStream(uri) ?: throw java.io.IOException("No se puede escribir ahí")
+                var shown = 0
+                Updates.download(release.apkUrl, out) { p ->
+                    // Avisa cada 25 % para no llenar la pantalla de mensajes
+                    if (p >= shown + 25) { shown = p - p % 25; runOnUiThread { showMessageToast(getString(R.string.update_downloading, shown)) } }
+                }
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { showUpdateDone(release) }
+                result.onFailure {
+                    runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) }
+                    Toast.makeText(this, getString(R.string.update_failed, it.message ?: ""), Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun showMessageToast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+    private fun showUpdateDone(release: Release) {
+        val d = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.update_done_title)
+            .setMessage(getString(R.string.update_done_text, release.apkName))
             .setPositiveButton(R.string.close, null)
             .show()
         bigDialog(d)
