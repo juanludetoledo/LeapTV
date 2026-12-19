@@ -72,45 +72,65 @@ object ChannelRepository {
     class Download(val text: String?, val error: String?)
 
     /** Identificación de reproductor estándar: muchos proveedores IPTV rechazan clientes desconocidos. */
-    private const val LIST_USER_AGENT = "VLC/3.0.20 LibVLC/3.0.20"
+    const val LIST_USER_AGENT = "VLC/3.0.20 LibVLC/3.0.20"
 
     fun fetchM3U(url: String): String? = downloadList(url).text
 
-    /** Descarga una lista M3U siguiendo redirecciones (también de http a https) y con tiempos largos. */
-    fun downloadList(start: String): Download {
+    /** Respuesta HTTP simple: código y texto (si llegó con 200). */
+    private class Http(val code: Int, val text: String?)
+
+    /** GET siguiendo redirecciones, también de http a https. Lanza excepción si no hay conexión. */
+    private fun httpGet(start: String): Http {
         var url = start
-        try {
-            repeat(6) {
-                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 20000
-                    readTimeout = 60000
-                    instanceFollowRedirects = false
-                    setRequestProperty("User-Agent", LIST_USER_AGENT)
-                    setRequestProperty("Accept", "*/*")
-                }
-                try {
-                    val code = conn.responseCode
-                    if (code in 300..399) {
-                        val next = conn.getHeaderField("Location") ?: return Download(null, "Redirección sin destino ($code)")
-                        url = URL(URL(url), next).toString()
-                        return@repeat
-                    }
-                    if (code != 200) return Download(null, "El servidor respondió $code" + when (code) {
-                        401, 403 -> " (acceso denegado: cuenta caducada o bloqueada para esta conexión)"
-                        404 -> " (enlace no encontrado)"
-                        in 500..599 -> " (error del proveedor)"
-                        else -> ""
-                    })
-                    val text = conn.inputStream.bufferedReader().use { it.readText() }
-                    if (!text.contains("#EXTINF")) {
-                        return Download(null, if (text.isBlank()) "La lista llegó vacía" else "El enlace no devuelve una lista M3U")
-                    }
-                    return Download(text, null)
-                } finally {
-                    conn.disconnect()
-                }
+        repeat(6) {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20000
+                readTimeout = 60000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", LIST_USER_AGENT)
+                setRequestProperty("Accept", "*/*")
             }
-            return Download(null, "Demasiadas redirecciones")
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val next = conn.getHeaderField("Location") ?: return Http(code, null)
+                    url = URL(URL(url), next).toString()
+                    return@repeat
+                }
+                if (code != 200) return Http(code, null)
+                return Http(200, conn.inputStream.bufferedReader().use { it.readText() })
+            } finally {
+                conn.disconnect()
+            }
+        }
+        return Http(310, null)
+    }
+
+    private fun describe(code: Int): String = "El servidor respondió $code" + when (code) {
+        401, 403 -> " (acceso denegado: cuenta caducada o bloqueada para esta conexión)"
+        404 -> " (enlace no encontrado)"
+        310 -> " (demasiadas redirecciones)"
+        in 500..599 -> " (error del proveedor)"
+        else -> ""
+    }
+
+    /**
+     * Descarga una lista. Si es un enlace Xtream (get.php con usuario y contraseña) y el proveedor
+     * no deja descargar la lista completa, carga los canales por la API de Xtream (player_api.php),
+     * que es la que usan las apps IPTV habituales.
+     */
+    fun downloadList(start: String): Download {
+        try {
+            val first = httpGet(start)
+            if (first.text != null && first.text.contains("#EXTINF")) return Download(first.text, null)
+            val firstError = when {
+                first.text == null -> describe(first.code)
+                first.text.isBlank() -> "La lista llegó vacía"
+                else -> "El enlace no devuelve una lista M3U"
+            }
+            val xtream = xtreamParts(start) ?: return Download(null, firstError)
+            val api = xtreamM3U(xtream.first, xtream.second, xtream.third)
+            return if (api.text != null) api else Download(null, "Lista: $firstError. API Xtream: ${api.error}")
         } catch (e: java.net.SocketTimeoutException) {
             return Download(null, "Tiempo de espera agotado: el servidor tarda demasiado")
         } catch (e: java.net.UnknownHostException) {
@@ -120,6 +140,66 @@ object ChannelRepository {
         } catch (e: Exception) {
             return Download(null, "Error de conexión: " + (e.message ?: e.javaClass.simpleName))
         }
+    }
+
+    /** Servidor, usuario y contraseña de un enlace get.php de Xtream, o null si no lo es. */
+    private fun xtreamParts(url: String): Triple<String, String, String>? {
+        val u = runCatching { URL(url) }.getOrNull() ?: return null
+        if (!u.path.endsWith("get.php")) return null
+        val query = (u.query ?: return null).split('&').associate {
+            val kv = it.split('=', limit = 2)
+            java.net.URLDecoder.decode(kv[0], "UTF-8") to java.net.URLDecoder.decode(kv.getOrElse(1) { "" }, "UTF-8")
+        }
+        val user = query["username"]?.takeIf { it.isNotBlank() } ?: return null
+        val pass = query["password"]?.takeIf { it.isNotBlank() } ?: return null
+        val port = if (u.port > 0) ":" + u.port else ""
+        val base = u.path.removeSuffix("get.php").trimEnd('/')
+        return Triple("${u.protocol}://${u.host}$port$base", user, pass)
+    }
+
+    /** Carga los canales en directo por la API de Xtream y los convierte en texto M3U. */
+    private fun xtreamM3U(server: String, user: String, pass: String): Download {
+        val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8") }
+        val api = "$server/player_api.php?username=${enc(user)}&password=${enc(pass)}"
+
+        val login = httpGet(api)
+        val info = login.text?.let { runCatching { JSONObject(it).optJSONObject("user_info") }.getOrNull() }
+            ?: return Download(null, if (login.text == null) describe(login.code) else "respuesta no válida")
+        if (info.optInt("auth", 0) != 1) return Download(null, "usuario o contraseña incorrectos")
+        val status = info.optString("status", "Active")
+        if (!status.equals("Active", ignoreCase = true)) return Download(null, "la cuenta está en estado \"$status\"")
+        val formats = info.optJSONArray("allowed_output_formats")?.toString().orEmpty()
+        val ext = if (formats.isEmpty() || formats.contains("m3u8")) "m3u8" else "ts"
+
+        val categories = HashMap<String, String>()
+        httpGet("$api&action=get_live_categories").text?.let { text ->
+            runCatching {
+                val arr = JSONArray(text)
+                for (i in 0 until arr.length()) {
+                    val c = arr.getJSONObject(i)
+                    categories[c.optString("category_id")] = c.optString("category_name")
+                }
+            }
+        }
+
+        val streams = httpGet("$api&action=get_live_streams")
+        val arr = streams.text?.let { runCatching { JSONArray(it) }.getOrNull() }
+            ?: return Download(null, if (streams.text == null) describe(streams.code) else "no se pudieron leer los canales")
+        if (arr.length() == 0) return Download(null, "la cuenta no tiene canales en directo")
+
+        val clean = { s: String -> s.replace('"', '\'').replace('\n', ' ').replace(',', ' ') }
+        val sb = StringBuilder("#EXTM3U\n")
+        for (i in 0 until arr.length()) {
+            val s = arr.getJSONObject(i)
+            val id = s.opt("stream_id")?.toString() ?: continue
+            val name = s.optString("name").replace('\n', ' ').replace(',', ' ').ifBlank { "Canal $id" }
+            val group = categories[s.optString("category_id")]?.ifBlank { null } ?: "IPTV"
+            sb.append("#EXTINF:-1 tvg-logo=\"").append(clean(s.optString("stream_icon")))
+                .append("\" group-title=\"").append(clean(group)).append("\",").append(name).append('\n')
+            sb.append(server).append("/live/").append(enc(user)).append('/').append(enc(pass))
+                .append('/').append(id).append('.').append(ext).append('\n')
+        }
+        return Download(sb.toString(), null)
     }
 
     /**

@@ -351,7 +351,8 @@ class MainActivity : AppCompatActivity() {
         val headers = mutableMapOf<String, String>()
         ch.referer?.let { headers["Referer"] = it; headers["Origin"] = it.trimEnd('/') }
         val dataSource = DefaultHttpDataSource.Factory()
-            .setUserAgent(USER_AGENT)
+            // Los canales de listas IPTV del usuario usan la misma identificación que al descargar la lista
+            .setUserAgent(if (userCategories.any { cat -> cat.channels.contains(ch) }) ChannelRepository.LIST_USER_AGENT else USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
