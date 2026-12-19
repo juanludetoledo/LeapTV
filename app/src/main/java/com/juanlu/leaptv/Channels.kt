@@ -68,18 +68,59 @@ object ChannelRepository {
     ))
 
     /** Descarga una lista M3U que el usuario pega (de su propio proveedor). Devuelve null si falla. */
-    fun fetchM3U(url: String): String? = runCatching {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 10000
-            readTimeout = 20000
-            setRequestProperty("User-Agent", "LeapTV/1.0 (Android)")
-        }
+    /** Resultado de descargar una lista: el texto, o el motivo del fallo para enseñárselo al usuario. */
+    class Download(val text: String?, val error: String?)
+
+    /** Identificación de reproductor estándar: muchos proveedores IPTV rechazan clientes desconocidos. */
+    private const val LIST_USER_AGENT = "VLC/3.0.20 LibVLC/3.0.20"
+
+    fun fetchM3U(url: String): String? = downloadList(url).text
+
+    /** Descarga una lista M3U siguiendo redirecciones (también de http a https) y con tiempos largos. */
+    fun downloadList(start: String): Download {
+        var url = start
         try {
-            if (conn.responseCode != 200) null else conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
+            repeat(6) {
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20000
+                    readTimeout = 60000
+                    instanceFollowRedirects = false
+                    setRequestProperty("User-Agent", LIST_USER_AGENT)
+                    setRequestProperty("Accept", "*/*")
+                }
+                try {
+                    val code = conn.responseCode
+                    if (code in 300..399) {
+                        val next = conn.getHeaderField("Location") ?: return Download(null, "Redirección sin destino ($code)")
+                        url = URL(URL(url), next).toString()
+                        return@repeat
+                    }
+                    if (code != 200) return Download(null, "El servidor respondió $code" + when (code) {
+                        401, 403 -> " (acceso denegado: cuenta caducada o bloqueada para esta conexión)"
+                        404 -> " (enlace no encontrado)"
+                        in 500..599 -> " (error del proveedor)"
+                        else -> ""
+                    })
+                    val text = conn.inputStream.bufferedReader().use { it.readText() }
+                    if (!text.contains("#EXTINF")) {
+                        return Download(null, if (text.isBlank()) "La lista llegó vacía" else "El enlace no devuelve una lista M3U")
+                    }
+                    return Download(text, null)
+                } finally {
+                    conn.disconnect()
+                }
+            }
+            return Download(null, "Demasiadas redirecciones")
+        } catch (e: java.net.SocketTimeoutException) {
+            return Download(null, "Tiempo de espera agotado: el servidor tarda demasiado")
+        } catch (e: java.net.UnknownHostException) {
+            return Download(null, "No se encuentra el servidor (revisa el enlace o la conexión)")
+        } catch (e: javax.net.ssl.SSLException) {
+            return Download(null, "Error de seguridad (certificado) del servidor")
+        } catch (e: Exception) {
+            return Download(null, "Error de conexión: " + (e.message ?: e.javaClass.simpleName))
         }
-    }.getOrNull()
+    }
 
     /**
      * Lee una lista M3U estándar. Los canales con el mismo nombre y grupo se unen en uno solo:

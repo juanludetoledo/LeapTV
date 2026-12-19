@@ -61,6 +61,7 @@
     <string name="my_list_hint">https://…/lista1.m3u&#10;https://…/lista2.m3u</string>
     <string name="my_list_save">Guardar</string>
     <string name="my_list_remove">Quitar lista</string>
+    <string name="my_list_error_title">No se pudo cargar la lista</string>
     <string name="my_list_saved">Mi lista cargada: %d canales</string>
     <string name="my_list_error">No se pudo descargar la lista. Revisa la URL y la conexión.</string>
     <string name="field_password">Contraseña</string>

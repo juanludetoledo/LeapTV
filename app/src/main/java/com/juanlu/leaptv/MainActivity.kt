@@ -684,10 +684,14 @@ class MainActivity : AppCompatActivity() {
             return
         }
         Thread {
-            val texts = urls.mapNotNull { ChannelRepository.fetchM3U(it) }
+            val results = urls.map { ChannelRepository.downloadList(it) }
+            val texts = results.mapNotNull { it.text }
+            // Motivo real de cada lista que falla, con el dominio (nunca usuario ni contraseña)
+            val errors = urls.zip(results).filter { it.second.text == null }
+                .joinToString("\n") { (u, r) -> hostOf(u) + ": " + r.error }
             if (texts.isEmpty()) {
                 runOnUiThread {
-                    if (notify && !isFinishing) Toast.makeText(this, R.string.my_list_error, Toast.LENGTH_LONG).show()
+                    if (notify && !isFinishing) showListError(errors)
                 }
                 return@Thread
             }
@@ -702,6 +706,7 @@ class MainActivity : AppCompatActivity() {
                 if (notify) {
                     val n = parsed.sumOf { it.channels.size }
                     Toast.makeText(this, getString(R.string.my_list_saved, n), Toast.LENGTH_LONG).show()
+                    if (errors.isNotEmpty()) showListError(errors)
                 }
             }
         }.start()
@@ -821,6 +826,16 @@ class MainActivity : AppCompatActivity() {
             source.name.replace('\t', ' ').replace('\n', ' ') + "\t" + source.url
         }
         prefs.edit().putString("user_m3u", text).apply()
+    }
+
+    /** Aviso grande con el motivo exacto por el que no se pudo cargar la lista. */
+    private fun showListError(details: String) {
+        val d = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.my_list_error_title)
+            .setMessage(details.ifBlank { getString(R.string.my_list_error) })
+            .setPositiveButton(R.string.close, null)
+            .show()
+        bigDialog(d)
     }
 
     /** Solo el dominio, para mostrarlo sin enseñar usuario ni contraseña de Xtream. */
