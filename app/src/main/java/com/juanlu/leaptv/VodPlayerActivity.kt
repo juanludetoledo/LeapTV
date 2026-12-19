@@ -1,0 +1,178 @@
+package com.juanlu.leaptv
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+
+/** Reproductor del videoclub: pantalla completa, pausa, avance y retroceso, y recuerda por dónde ibas. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+class VodPlayerActivity : AppCompatActivity() {
+
+    companion object {
+        fun start(ctx: Context, url: String, title: String, poster: String, fromStart: Boolean = false) {
+            ctx.startActivity(
+                Intent(ctx, VodPlayerActivity::class.java)
+                    .putExtra("url", url).putExtra("title", title)
+                    .putExtra("poster", poster).putExtra("fromStart", fromStart),
+            )
+        }
+    }
+
+    private lateinit var player: ExoPlayer
+    private lateinit var titleView: TextView
+    private lateinit var errorView: TextView
+    private val handler = Handler(Looper.getMainLooper())
+    private var url = ""
+    private var title = ""
+    private var poster = ""
+
+    private val autoSave = object : Runnable {
+        override fun run() {
+            saveProgress()
+            handler.postDelayed(this, 15_000)
+        }
+    }
+    private val hideTitle = Runnable { titleView.animate().alpha(0f).setDuration(400).start() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        url = intent.getStringExtra("url").orEmpty()
+        title = intent.getStringExtra("title").orEmpty()
+        poster = intent.getStringExtra("poster").orEmpty()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val playerView = PlayerView(this).apply {
+            useController = true
+            controllerShowTimeoutMs = 4000
+            setShowNextButton(false)
+            setShowPreviousButton(false)
+            setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
+            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+            keepScreenOn = true
+        }
+        root.addView(playerView, FrameLayout.LayoutParams(-1, -1))
+
+        titleView = TextView(this).apply {
+            text = title
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.menu_title))
+            setShadowLayer(8f, 0f, 2f, Color.BLACK)
+            val p = (24 * resources.displayMetrics.density).toInt()
+            setPadding(p, p, p, p)
+        }
+        root.addView(titleView, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+
+        errorView = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.menu_text))
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            val p = (32 * resources.displayMetrics.density).toInt()
+            setPadding(p, p, p, p)
+        }
+        root.addView(errorView, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        setContentView(root)
+
+        // Pantalla completa de verdad: sin barras del sistema (se muestran deslizando)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, root).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+
+        val http = DefaultHttpDataSource.Factory()
+            .setUserAgent(ChannelRepository.LIST_USER_AGENT)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(20_000)
+            .setReadTimeoutMs(30_000)
+        player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(http))
+            .setSeekBackIncrementMs(10_000)
+            .setSeekForwardIncrementMs(30_000)
+            .build()
+        playerView.player = player
+        player.setAudioAttributes(
+            androidx.media3.common.AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+            true,
+        )
+
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) errorView.visibility = View.GONE
+                if (state == Player.STATE_ENDED) {
+                    VodProgress.remove(this@VodPlayerActivity, url)
+                    finish()
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                errorView.text = getString(R.string.vod_play_error, error.errorCodeName)
+                errorView.visibility = View.VISIBLE
+            }
+        })
+
+        player.setMediaItem(MediaItem.fromUri(url))
+        val saved = if (intent.getBooleanExtra("fromStart", false)) null else VodProgress.get(this, url)
+        if (saved != null && saved.position > 10_000) {
+            player.seekTo(saved.position)
+            Toast.makeText(this, getString(R.string.vod_resumed, VodProgress.format(saved.position)), Toast.LENGTH_LONG).show()
+        }
+        player.prepare()
+        player.playWhenReady = true
+
+        // El título se ve al empezar y cada vez que se tocan los controles
+        playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
+            handler.removeCallbacks(hideTitle)
+            if (visibility == View.VISIBLE) titleView.animate().alpha(1f).setDuration(200).start()
+            else handler.postDelayed(hideTitle, 300)
+        })
+        handler.postDelayed(hideTitle, 4000)
+        handler.postDelayed(autoSave, 15_000)
+    }
+
+    /** Guarda la posición. Si casi ha terminado, la quita de Seguir viendo. */
+    private fun saveProgress() {
+        val pos = player.currentPosition
+        val dur = player.duration
+        if (dur <= 0 || pos < 10_000) return
+        if (dur - pos < 120_000) VodProgress.remove(this, url)
+        else VodProgress.save(this, VodProgress.Entry(url, title, poster, pos, dur))
+    }
+
+    override fun onPause() {
+        super.onPause()
+        saveProgress()
+        player.pause()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        player.release()
+        super.onDestroy()
+    }
+}

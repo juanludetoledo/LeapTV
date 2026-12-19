@@ -43,20 +43,38 @@
             android:textSize="@dimen/chip_text" />
 
         <TextView
+            android:id="@+id/vodButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/pad_small"
+            android:background="@drawable/bg_chip"
+            android:drawableStart="@drawable/ic_movie"
+            android:drawablePadding="@dimen/pad_small"
+            android:drawableTint="@color/amber"
+            android:gravity="center_vertical"
+            android:paddingStart="@dimen/pad"
+            android:paddingTop="@dimen/pad_small"
+            android:paddingEnd="@dimen/pad"
+            android:paddingBottom="@dimen/pad_small"
+            android:text="@string/vod_button"
+            android:textColor="@color/chip_text"
+            android:textSize="@dimen/chip_text" />
+
+        <TextView
             android:id="@+id/creditsButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/pad_small"
             android:background="@drawable/bg_chip"
             android:drawableStart="@drawable/ic_heart"
-            android:drawablePadding="@dimen/pad_small"
+            android:drawablePadding="0dp"
             android:drawableTint="@color/rose"
             android:gravity="center_vertical"
-            android:paddingStart="@dimen/pad"
+            android:paddingStart="@dimen/pad_small"
             android:paddingTop="@dimen/pad_small"
-            android:paddingEnd="@dimen/pad"
+            android:paddingEnd="@dimen/pad_small"
             android:paddingBottom="@dimen/pad_small"
-            android:text="@string/credits_button"
+            android:contentDescription="@string/credits_button"
             android:textColor="@color/chip_text"
             android:textSize="@dimen/chip_text" />
 

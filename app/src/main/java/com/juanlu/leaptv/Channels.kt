@@ -143,7 +143,7 @@ object ChannelRepository {
     }
 
     /** Servidor, usuario y contraseña de un enlace get.php de Xtream, o null si no lo es. */
-    private fun xtreamParts(url: String): Triple<String, String, String>? {
+    fun xtreamParts(url: String): Triple<String, String, String>? {
         val u = runCatching { URL(url) }.getOrNull() ?: return null
         if (!u.path.endsWith("get.php")) return null
         val query = (u.query ?: return null).split('&').associate {

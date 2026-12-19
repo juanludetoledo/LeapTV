@@ -157,6 +157,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.appTitle).setOnClickListener { showConnectionInfo() }
         findViewById<View>(R.id.settingsButton).setOnClickListener { showSettingsDialog() }
         findViewById<View>(R.id.creditsButton).setOnClickListener { showCredits() }
+        findViewById<View>(R.id.vodButton).setOnClickListener { openVod() }
     }
 
     /** Barras del coche (arriba y abajo) siempre visibles; la app se coloca entre ellas. */
@@ -842,6 +843,22 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(R.string.close, null)
             .show()
         bigDialog(d)
+    }
+
+    // ---------- Videoclub ----------
+
+    /** Abre películas y series de las cuentas Xtream. La TV en directo se pausa sola y sigue al volver. */
+    private fun openVod() {
+        if (drivingMode) {
+            Toast.makeText(this, R.string.vod_driving, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (Xtream.accounts(this).isEmpty()) {
+            Toast.makeText(this, R.string.vod_no_account, Toast.LENGTH_LONG).show()
+            showIptvDialog()
+            return
+        }
+        startActivity(android.content.Intent(this, VodActivity::class.java))
     }
 
     // ---------- Actualizaciones ----------
