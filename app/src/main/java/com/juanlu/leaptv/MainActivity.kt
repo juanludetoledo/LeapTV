@@ -181,7 +181,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupPlayer() {
-        player = ExoPlayer.Builder(this).build().apply {
+        // Colchón para 4G: tras un parón espera a tener 8 s cargados antes de seguir
+        val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(20_000, 50_000, 3_000, 8_000)
+            .build()
+        // Audio AC3/E-AC3 (habitual en canales deportivos) aunque el coche no lo soporte
+        val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(this)
+            .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            .setEnableDecoderFallback(true)
+        player = ExoPlayer.Builder(this, renderers).setLoadControl(loadControl).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -192,6 +200,7 @@ class MainActivity : AppCompatActivity() {
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
                     loading.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
+                    if (state == Player.STATE_READY) liveRetries = 0
                     if (state == Player.STATE_READY && !drivingMode) message.visibility = View.GONE
                 }
 
@@ -200,7 +209,22 @@ class MainActivity : AppCompatActivity() {
                         player.seekToDefaultPosition(); player.prepare(); return
                     }
                     val ch = current ?: return
-                    if (ch.isNative) playStream(ch, streamIndex + 1)
+                    if (!ch.isNative) return
+                    // Fallo de red momentáneo (habitual en 4G): reintenta el mismo canal antes de cambiar de fuente
+                    val network = error.errorCode in 2000..2999
+                    if (network && liveRetries < 3) {
+                        liveRetries++
+                        val index = streamIndex
+                        loading.visibility = View.VISIBLE
+                        handler.postDelayed({
+                            if (current == ch && streamIndex == index) {
+                                player.prepare()
+                                player.play()
+                            }
+                        }, 1500L * liveRetries)
+                        return
+                    }
+                    playStream(ch, streamIndex + 1)
                 }
             })
         }
@@ -334,7 +358,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Reintentos seguidos del canal actual tras un fallo de red; vuelve a 0 cuando arranca. */
+    private var liveRetries = 0
+
+    /**
+     * Los proveedores IPTV a veces rechazan un momento una petición (403, 5xx…).
+     * Por defecto el reproductor lo da por perdido: aquí lo reintenta con calma.
+     */
+    private class PatientLivePolicy : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(6) {
+        override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+            if (info.exception is androidx.media3.datasource.HttpDataSource.HttpDataSourceException) (700L * info.errorCount).coerceAtMost(3000L)
+            else super.getRetryDelayMsFor(info)
+    }
+
     private fun playStream(ch: Channel, index: Int) {
+        if (index != streamIndex || current != ch) liveRetries = 0
         streamIndex = index
         if (index >= ch.streams.size) {
             player.stop()
@@ -355,11 +393,26 @@ class MainActivity : AppCompatActivity() {
             // Los canales de listas IPTV del usuario usan la misma identificación que al descargar la lista
             .setUserAgent(if (userCategories.any { cat -> cat.channels.contains(ch) }) ChannelRepository.LIST_USER_AGENT else USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(10_000)
-            .setReadTimeoutMs(15_000)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
             .setDefaultRequestProperties(headers)
         // Sirve tanto HLS (m3u8) como streams directos (ts, mp4) de listas propias
-        player.setMediaSource(DefaultMediaSourceFactory(dataSource).createMediaSource(MediaItem.fromUri(ch.streams[index])))
+        val iptv = userCategories.any { cat -> cat.channels.contains(ch) }
+        val item = MediaItem.Builder().setUri(ch.streams[index]).apply {
+            // Canales IPTV: unos 20 s por detrás del directo, así hay colchón para los bajones del 4G
+            if (iptv) setLiveConfiguration(
+                MediaItem.LiveConfiguration.Builder()
+                    .setTargetOffsetMs(20_000)
+                    .setMinPlaybackSpeed(1f)
+                    .setMaxPlaybackSpeed(1f)
+                    .build(),
+            )
+        }.build()
+        player.setMediaSource(
+            DefaultMediaSourceFactory(dataSource)
+                .setLoadErrorHandlingPolicy(PatientLivePolicy())
+                .createMediaSource(item),
+        )
         player.prepare()
         player.playWhenReady = true
     }
