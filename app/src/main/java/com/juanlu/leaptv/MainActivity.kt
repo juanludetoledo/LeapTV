@@ -211,9 +211,14 @@ class MainActivity : AppCompatActivity() {
                     }
                     val ch = current ?: return
                     if (!ch.isNative) return
-                    // Fallo de red momentáneo (habitual en 4G): reintenta el mismo canal antes de cambiar de fuente
-                    val network = error.errorCode in 2000..2999
-                    if (network && liveRetries < 3) {
+                    // Fallo de red momentáneo (habitual en 4G): reintenta el mismo canal antes de cambiar de fuente.
+                    // En IPTV cualquier fallo de red; en la TDT solo conexión caída o tiempo agotado,
+                    // para que una fuente muerta pase enseguida a la siguiente como antes.
+                    val iptv = userCategories.any { cat -> cat.channels.contains(ch) }
+                    val retryable = if (iptv) error.errorCode in 2000..2999 && !deadLink(error)
+                        else error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                    if (retryable && liveRetries < (if (iptv) 3 else 1)) {
                         liveRetries++
                         val index = streamIndex
                         loading.visibility = View.VISIBLE
@@ -334,6 +339,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun play(ch: Channel, list: List<Channel>) {
         current = ch
+        liveRetries = 0
         playingList = list
         prefs.edit().putString("last", ch.key).apply()
         addRecent(ch.key)
@@ -359,16 +365,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Reintentos seguidos del canal actual tras un fallo de red; vuelve a 0 cuando arranca. */
+    /** Reintentos seguidos del canal actual tras un fallo de red; vuelve a 0 cuando arranca o se cambia de canal. */
     private var liveRetries = 0
 
+    /** Enlace que no existe (404/410): no tiene sentido reintentarlo, se pasa a la siguiente fuente. */
+    private fun deadLink(error: Throwable?): Boolean {
+        var e = error
+        while (e != null) {
+            if (e is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) return e.responseCode == 404 || e.responseCode == 410
+            e = e.cause
+        }
+        return false
+    }
+
     /**
-     * Los proveedores IPTV a veces rechazan un momento una petición (403, 5xx…).
-     * Por defecto el reproductor lo da por perdido: aquí lo reintenta con calma.
+     * Canales IPTV: los proveedores a veces rechazan un momento una petición (403, 5xx…).
+     * Por defecto el reproductor lo da por perdido: aquí lo reintenta con calma, salvo enlaces que no existen.
      */
-    private class PatientLivePolicy : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(6) {
+    private inner class PatientLivePolicy : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(6) {
         override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long =
-            if (info.exception is androidx.media3.datasource.HttpDataSource.HttpDataSourceException) (700L * info.errorCount).coerceAtMost(3000L)
+            if (info.exception is androidx.media3.datasource.HttpDataSource.HttpDataSourceException && !deadLink(info.exception))
+                (700L * info.errorCount).coerceAtMost(3000L)
             else super.getRetryDelayMsFor(info)
     }
 
@@ -408,11 +425,10 @@ class MainActivity : AppCompatActivity() {
                 .setMaxPlaybackSpeed(1f)
                 .build(),
         ).build()
-        player.setMediaSource(
-            DefaultMediaSourceFactory(dataSource)
-                .setLoadErrorHandlingPolicy(PatientLivePolicy())
-                .createMediaSource(item),
-        )
+        // La política paciente solo para IPTV; la TDT mantiene el comportamiento de siempre
+        val factory = DefaultMediaSourceFactory(dataSource)
+        if (iptv) factory.setLoadErrorHandlingPolicy(PatientLivePolicy())
+        player.setMediaSource(factory.createMediaSource(item))
         player.setPlaybackSpeed(1f)
         player.prepare()
         player.playWhenReady = true
