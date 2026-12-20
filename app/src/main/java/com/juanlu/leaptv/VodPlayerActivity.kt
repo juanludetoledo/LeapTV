@@ -22,6 +22,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -55,6 +58,19 @@ class VodPlayerActivity : AppCompatActivity() {
             handler.postDelayed(this, 15_000)
         }
     }
+    /** Reintentos seguidos tras un error; vuelve a 0 cuando el vídeo arranca. */
+    private var retries = 0
+
+    /**
+     * Muchos proveedores rechazan un momento la conexión nueva que se abre al saltar a otro punto
+     * (403, 458, 5xx…). Por defecto el reproductor lo da por perdido: aquí lo reintenta con calma.
+     */
+    private class PatientPolicy : DefaultLoadErrorHandlingPolicy(6) {
+        override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+            if (info.exception is HttpDataSource.HttpDataSourceException) (800L * info.errorCount).coerceAtMost(3000L)
+            else super.getRetryDelayMsFor(info)
+    }
+
     private val hideTitle = Runnable { titleView.animate().alpha(0f).setDuration(400).start() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,7 +126,7 @@ class VodPlayerActivity : AppCompatActivity() {
             .setConnectTimeoutMs(20_000)
             .setReadTimeoutMs(30_000)
         player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(http))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(PatientPolicy()))
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(30_000)
             .build()
@@ -123,7 +139,10 @@ class VodPlayerActivity : AppCompatActivity() {
 
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) errorView.visibility = View.GONE
+                if (state == Player.STATE_READY) {
+                    errorView.visibility = View.GONE
+                    retries = 0
+                }
                 if (state == Player.STATE_ENDED) {
                     VodProgress.remove(this@VodPlayerActivity, url)
                     finish()
@@ -131,7 +150,18 @@ class VodPlayerActivity : AppCompatActivity() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                errorView.text = getString(R.string.vod_play_error, error.errorCodeName)
+                // Si aun así falla, se vuelve a conectar en el mismo punto (hasta 3 veces)
+                if (retries < 3) {
+                    retries++
+                    errorView.text = getString(R.string.vod_reconnecting)
+                    errorView.visibility = View.VISIBLE
+                    handler.postDelayed({
+                        player.prepare()
+                        player.play()
+                    }, 1500L * retries)
+                    return
+                }
+                errorView.text = getString(R.string.vod_play_error, describe(error))
                 errorView.visibility = View.VISIBLE
             }
         })
@@ -153,6 +183,16 @@ class VodPlayerActivity : AppCompatActivity() {
         })
         handler.postDelayed(hideTitle, 4000)
         handler.postDelayed(autoSave, 15_000)
+    }
+
+    /** Código del error con el código HTTP si lo hay (por ejemplo "servidor 403"). */
+    private fun describe(error: PlaybackException): String {
+        var cause: Throwable? = error.cause
+        while (cause != null) {
+            if (cause is HttpDataSource.InvalidResponseCodeException) return getString(R.string.vod_http_code, cause.responseCode)
+            cause = cause.cause
+        }
+        return error.errorCodeName
     }
 
     /** Guarda la posición. Si casi ha terminado, la quita de Seguir viendo. */

@@ -140,4 +140,6 @@
     <string name="vod_episode_short">T%1$d E%2$d</string>
     <string name="vod_episode_title">%1$d. %2$s</string>
     <string name="vod_play_error">No se puede reproducir (%s). Prueba de nuevo o elige otro título.</string>
+    <string name="vod_reconnecting">Reconectando…</string>
+    <string name="vod_http_code">el servidor respondió %d</string>
 </resources>
