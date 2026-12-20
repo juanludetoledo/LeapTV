@@ -541,6 +541,7 @@ class MainActivity : AppCompatActivity() {
         showMenu(
             title = getString(R.string.settings_title),
             rows = listOf(
+                MenuRow(R.drawable.ic_list, getColor(R.color.emerald), getString(R.string.manual_title), getString(R.string.manual_sub)) { showManual() },
                 MenuRow(R.drawable.ic_car, getColor(R.color.amber), getString(R.string.settings_driving_title),
                     getString(if (drivingMode) R.string.driving_sub_on else R.string.driving_sub_off)) { showDrivingChoice() },
                 MenuRow(R.drawable.ic_timer, getColor(R.color.violet), getString(R.string.sleep_title), sleepText) { showSleepChoice() },

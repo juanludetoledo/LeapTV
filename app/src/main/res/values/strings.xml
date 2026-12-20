@@ -168,4 +168,8 @@
     <string name="compat_car_audio">Audio solo del coche (sin FFmpeg)</string>
     <string name="compat_both">Entrelazados + audio del coche</string>
     <string name="compat_saved">Modo guardado: %s</string>
+    <string name="manual_title">Manual</string>
+    <string name="manual_sub">Cómo se hace cada cosa</string>
+    <string name="manual_back">Volver al manual</string>
+    <string name="manual_footer">Toca un apartado para leerlo.</string>
 </resources>

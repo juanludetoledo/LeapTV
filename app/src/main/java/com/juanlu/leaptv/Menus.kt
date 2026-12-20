@@ -270,3 +270,27 @@ fun Activity.showForm(title: String, fields: List<FormField>, onOk: (List<String
         isAllCaps = false
     }
 }
+
+/** Texto largo con letra grande (apartados del manual). [onBack] añade un botón para volver al índice. */
+fun Activity.showText(title: String, body: CharSequence, backLabel: String? = null, onBack: (() -> Unit)? = null) {
+    val list = column()
+    list.addView(header(title))
+    list.addView(textView("", R.dimen.menu_text, R.color.text).apply {
+        text = body
+        setLineSpacing(0f, 1.3f)
+        setPadding(dp(6), 0, dp(6), dp(8))
+    })
+    val builder = AlertDialog.Builder(this)
+        .setView(scrollOf(list))
+        .setNegativeButton(R.string.close, null)
+    if (backLabel != null && onBack != null) builder.setPositiveButton(backLabel) { _, _ -> onBack() }
+    val dialog = builder.show()
+    sizeDialog(dialog)
+    listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE).forEach { which ->
+        dialog.getButton(which)?.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.dialog_button))
+            isAllCaps = false
+            setTextColor(colorOf(if (which == AlertDialog.BUTTON_POSITIVE) R.color.accent else R.color.text_dim))
+        }
+    }
+}
