@@ -174,11 +174,13 @@ class VodPlayerActivity : AppCompatActivity() {
         root.addView(errorView, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         setContentView(root)
 
-        // Pantalla completa de verdad: sin barras del sistema (se muestran deslizando)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowInsetsControllerCompat(window, root).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        // Barras del coche según Ajustes: ocultas (se muestran deslizando) o visibles
+        if (getSharedPreferences("leaptv", Context.MODE_PRIVATE).getBoolean("hide_bars", false)) {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            WindowInsetsControllerCompat(window, root).apply {
+                hide(WindowInsetsCompat.Type.systemBars())
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
         }
 
         val http = DefaultHttpDataSource.Factory()

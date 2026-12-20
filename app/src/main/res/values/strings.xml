@@ -155,4 +155,10 @@
     <string name="vod_stats_speed">Conexión %.1f Mbps</string>
     <string name="vod_stats_measuring">Midiendo conexión…</string>
     <string name="vod_stats_needs"> · La peli pide %.1f Mbps</string>
+    <string name="bars_title">Barras del coche</string>
+    <string name="bars_message">En pantalla completa (canales y videoclub), ¿quieres ver las barras de arriba y abajo del coche? Si las ocultas, aparecen deslizando desde el borde.</string>
+    <string name="bars_show">Visibles</string>
+    <string name="bars_hide">Ocultas en pantalla completa</string>
+    <string name="bars_sub_show">Visibles siempre</string>
+    <string name="bars_sub_hide">Ocultas en pantalla completa</string>
 </resources>

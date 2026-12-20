@@ -468,6 +468,8 @@ class MainActivity : AppCompatActivity() {
                 MenuRow(R.drawable.ic_car, getColor(R.color.amber), getString(R.string.settings_driving_title),
                     getString(if (drivingMode) R.string.driving_sub_on else R.string.driving_sub_off)) { showDrivingChoice() },
                 MenuRow(R.drawable.ic_timer, getColor(R.color.violet), getString(R.string.sleep_title), sleepText) { showSleepChoice() },
+                MenuRow(R.drawable.ic_fullscreen, getColor(R.color.sky), getString(R.string.bars_title),
+                    getString(if (prefs.getBoolean("hide_bars", false)) R.string.bars_sub_hide else R.string.bars_sub_show)) { showBarsChoice() },
                 MenuRow(R.drawable.ic_tv, getColor(R.color.accent), getString(R.string.iptv_title),
                     if (sources == 0) getString(R.string.iptv_count_none) else getString(R.string.iptv_count, sources)) { showIptvDialog() },
                 MenuRow(R.drawable.ic_download, getColor(R.color.emerald), getString(R.string.update_row),
@@ -647,6 +649,30 @@ class MainActivity : AppCompatActivity() {
 
     private fun toggleFullscreen() = setFullscreen(!fullscreen)
 
+    /** Barras del coche: se ocultan solo en pantalla completa y si el usuario lo eligió en Ajustes. */
+    private fun applySystemBars() {
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            if (fullscreen && prefs.getBoolean("hide_bars", false)) {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    private fun showBarsChoice() {
+        showChoice(
+            title = getString(R.string.bars_title),
+            message = getString(R.string.bars_message),
+            options = listOf(getString(R.string.bars_show), getString(R.string.bars_hide)),
+            selected = if (prefs.getBoolean("hide_bars", false)) 1 else 0,
+        ) { choice ->
+            prefs.edit().putBoolean("hide_bars", choice == 1).apply()
+            applySystemBars()
+        }
+    }
+
     private fun setFullscreen(on: Boolean) {
         fullscreen = on
         sidePanel.visibility = if (on) View.GONE else View.VISIBLE
@@ -655,6 +681,7 @@ class MainActivity : AppCompatActivity() {
         fullscreenButton.setCompoundDrawablesRelativeWithIntrinsicBounds(
             if (on) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen, 0, 0, 0)
         applyFormat()
+        applySystemBars()
         showOverlay()
         if (!on) {
             val pos = shownChannels.indexOfFirst { it.key == current?.key }
@@ -1124,7 +1151,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
+        applySystemBars()
         if (current?.isNative == true) player.play() else webView?.onResume()
     }
 
