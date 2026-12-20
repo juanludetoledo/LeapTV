@@ -327,6 +327,7 @@ class VodActivity : AppCompatActivity() {
                 result.onSuccess { (cats, items) ->
                     if (forSeries) { seriesCats = cats; series = items } else { movieCats = cats; movies = items }
                     if (forSeries == seriesTab) { showCategories(); refresh() }
+                    if (cats.isEmpty()) retryCategories(acc, forSeries)
                 }
                 result.onFailure {
                     if (forSeries == seriesTab) showEmpty(getString(R.string.vod_load_error, it.message ?: ""))
@@ -353,6 +354,20 @@ class VodActivity : AppCompatActivity() {
         }
         (top + rest).forEach { (id, name) -> out += Entry(id, name, null, counts[id] ?: 0) }
         return out
+    }
+
+    /** Si las categorías no llegaron, se vuelven a pedir a los pocos segundos sin molestar. */
+    private fun retryCategories(acc: XtreamAccount, forSeries: Boolean) {
+        handler.postDelayed({
+            Thread {
+                val cats = if (forSeries) Xtream.seriesCategories(acc) else Xtream.movieCategories(acc)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || acc != account || cats.isEmpty()) return@runOnUiThread
+                    if (forSeries) seriesCats = cats else movieCats = cats
+                    if (forSeries == seriesTab && openSeries == null) showCategories()
+                }
+            }.start()
+        }, 5000)
     }
 
     private fun showCategories() {

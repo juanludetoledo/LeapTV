@@ -66,7 +66,8 @@ object Xtream {
         val hit = synchronized(cache) { cache[key] }
         if (hit != null && System.currentTimeMillis() - hit.time < 30 * 60_000L) return hit.data as T
         val data = load()
-        if (data != null) synchronized(cache) { cache[key] = Cached(System.currentTimeMillis(), data as Any) }
+        // Una lista vacía suele ser un fallo de conexión: no se guarda, para volver a pedirla la próxima vez
+        if (data != null && !(data is Collection<*> && data.isEmpty())) synchronized(cache) { cache[key] = Cached(System.currentTimeMillis(), data as Any) }
         return data
     }
 
@@ -138,11 +139,19 @@ object Xtream {
         )
     }.getOrNull()
 
-    private fun categories(a: XtreamAccount, action: String): List<Pair<String, String>> = runCatching {
-        val arr = JSONArray(get(a.api(action)))
-        List(arr.length()) { i -> arr.getJSONObject(i).let { it.str("category_id") to it.str("category_name") } }
-            .filter { it.first.isNotBlank() && it.second.isNotBlank() }
-    }.getOrDefault(emptyList())
+    /** Categorías del proveedor. Con 4G la petición a veces falla: se intenta hasta 3 veces. */
+    private fun categories(a: XtreamAccount, action: String): List<Pair<String, String>> {
+        repeat(3) { attempt ->
+            val list = runCatching {
+                val arr = JSONArray(get(a.api(action)))
+                List(arr.length()) { i -> arr.getJSONObject(i).let { it.str("category_id") to it.str("category_name") } }
+                    .filter { it.first.isNotBlank() && it.second.isNotBlank() }
+            }.getOrNull()
+            if (!list.isNullOrEmpty()) return list
+            Thread.sleep(1000L * (attempt + 1))
+        }
+        return emptyList()
+    }
 
     /** GET con identificación de reproductor estándar, siguiendo redirecciones (también http → https). */
     private fun get(start: String): String {
