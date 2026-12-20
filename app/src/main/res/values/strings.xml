@@ -143,4 +143,5 @@
     <string name="vod_reconnecting">Reconectando…</string>
     <string name="vod_http_code">el servidor respondió %d</string>
     <string name="vod_back">Volver</string>
+    <string name="vod_new">Novedades</string>
 </resources>

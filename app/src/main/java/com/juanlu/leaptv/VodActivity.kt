@@ -86,6 +86,7 @@ class VodActivity : AppCompatActivity() {
     private fun color(id: Int) = ContextCompat.getColor(this, id)
 
     private val CONTINUE = "\u0000continuar"
+    private val NEWEST = "\u0000novedades"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -254,7 +255,8 @@ class VodActivity : AppCompatActivity() {
         tabMovies.isSelected = !series
         tabSeries.isSelected = series
         if (openSeries != null) closeSeries(refreshList = false)
-        category = if (!series && VodProgress.all(this).isNotEmpty()) CONTINUE else null
+        // Se abre en Seguir viendo si hay algo a medias; si no, en Novedades
+        category = if (!series && VodProgress.all(this).isNotEmpty()) CONTINUE else NEWEST
         load()
     }
 
@@ -302,8 +304,15 @@ class VodActivity : AppCompatActivity() {
         if (!seriesTab && VodProgress.all(this).isNotEmpty()) {
             chipRow.addView(chip(getString(R.string.vod_continue), R.drawable.ic_timer) { pickCategory(CONTINUE) }.apply { tag = CONTINUE })
         }
+        chipRow.addView(chip(getString(R.string.vod_new), R.drawable.ic_star) { pickCategory(NEWEST) }.apply { tag = NEWEST })
         chipRow.addView(chip(getString(R.string.vod_all), null) { pickCategory(null) }.apply { tag = "" })
-        cats.filter { it.first in used }.forEach { (id, name) ->
+        // Las categorías de estrenos y novedades del proveedor van primero; el resto, en su orden
+        val first = listOf("estreno", "novedad", "nuevo", "premiere", "new release", "cine")
+        val (top, rest) = cats.filter { it.first in used }.partition { c ->
+            val n = Xtream.normalize(c.second)
+            first.any { n.contains(it) }
+        }
+        (top + rest).forEach { (id, name) ->
             chipRow.addView(chip(name, null) { pickCategory(id) }.apply { tag = id })
         }
         markChips()
@@ -331,7 +340,8 @@ class VodActivity : AppCompatActivity() {
             category == CONTINUE -> VodProgress.all(this).map {
                 VodItem(it.url, it.title, it.poster, CONTINUE, "", "", isSeries = false, url = it.url)
             }
-            category == null -> (if (seriesTab) series else movies).orEmpty()
+            category == NEWEST -> newest((if (seriesTab) series else movies).orEmpty()).take(200)
+            category == null -> newest((if (seriesTab) series else movies).orEmpty())
             else -> (if (seriesTab) series else movies).orEmpty().filter { it.category == category }
         }
         if ((if (seriesTab) series else movies) == null && category != CONTINUE) return
@@ -343,6 +353,10 @@ class VodActivity : AppCompatActivity() {
         if (items.isEmpty()) showEmpty(getString(if (query.isNotEmpty()) R.string.vod_no_results else R.string.vod_empty))
         else emptyView.visibility = View.GONE
     }
+
+    /** De más reciente a más antigua. Si el proveedor no da fechas, se deja su orden (lo último añadido suele ir al final). */
+    private fun newest(items: List<VodItem>): List<VodItem> =
+        if (items.any { it.added > 0 }) items.sortedByDescending { it.added } else items.asReversed()
 
     private fun showLoading(on: Boolean) {
         loading.visibility = if (on) View.VISIBLE else View.GONE

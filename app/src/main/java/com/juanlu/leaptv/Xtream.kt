@@ -29,6 +29,8 @@ data class VodItem(
     val ext: String,
     val isSeries: Boolean,
     val url: String? = null,
+    /** Cuándo se añadió (segundos desde 1970); 0 si el proveedor no lo dice. */
+    val added: Long = 0,
 ) {
     /** Nombre sin tildes y en minúsculas, para buscar rápido. */
     val search: String = Xtream.normalize(name)
@@ -76,7 +78,8 @@ object Xtream {
         List(arr.length()) { i ->
             val o = arr.getJSONObject(i)
             VodItem(o.str("stream_id"), o.str("name").ifBlank { "Película" }, o.str("stream_icon"),
-                o.str("category_id"), o.str("rating"), o.str("container_extension"), isSeries = false)
+                o.str("category_id"), o.str("rating"), o.str("container_extension"), isSeries = false,
+                added = o.str("added").toLongOrNull() ?: 0)
         }.filter { it.id.isNotBlank() }
     }
 
@@ -85,7 +88,8 @@ object Xtream {
         List(arr.length()) { i ->
             val o = arr.getJSONObject(i)
             VodItem(o.str("series_id"), o.str("name").ifBlank { "Serie" }, o.str("cover"),
-                o.str("category_id"), o.str("rating"), "", isSeries = true)
+                o.str("category_id"), o.str("rating"), "", isSeries = true,
+                added = o.str("last_modified").toLongOrNull() ?: 0)
         }.filter { it.id.isNotBlank() }
     }
 
