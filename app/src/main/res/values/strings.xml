@@ -151,4 +151,8 @@
     <string name="vod_sort_recent">Recientes</string>
     <string name="vod_sort_az">A–Z</string>
     <string name="vod_sort_rating">Mejor nota</string>
+    <string name="vod_stats">Cargado %1$s · %2$s</string>
+    <string name="vod_stats_speed">Conexión %.1f Mbps</string>
+    <string name="vod_stats_measuring">Midiendo conexión…</string>
+    <string name="vod_stats_needs"> · La peli pide %.1f Mbps</string>
 </resources>

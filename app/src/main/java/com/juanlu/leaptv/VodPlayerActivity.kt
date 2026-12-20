@@ -50,6 +50,18 @@ class VodPlayerActivity : AppCompatActivity() {
     private lateinit var player: ExoPlayer
     private lateinit var titleView: TextView
     private lateinit var topBar: LinearLayout
+    private lateinit var statsView: TextView
+    /** Última velocidad de descarga medida por el reproductor, en bits por segundo. */
+    private var bitrate = 0L
+    private val updateStats = object : Runnable {
+        override fun run() {
+            val buffered = player.totalBufferedDuration
+            val speed = if (bitrate > 0) getString(R.string.vod_stats_speed, bitrate / 1_000_000.0) else getString(R.string.vod_stats_measuring)
+            val video = player.videoFormat?.bitrate?.takeIf { it > 0 }?.let { getString(R.string.vod_stats_needs, it / 1_000_000.0) }.orEmpty()
+            statsView.text = getString(R.string.vod_stats, VodProgress.format(buffered), speed) + video
+            handler.postDelayed(this, 1000)
+        }
+    }
     private lateinit var errorView: TextView
     private val handler = Handler(Looper.getMainLooper())
     private var url = ""
@@ -140,6 +152,15 @@ class VodPlayerActivity : AppCompatActivity() {
             setPadding((18 * d).toInt(), 0, 0, 0)
         }
         topBar.addView(titleView, LinearLayout.LayoutParams(0, -2, 1f))
+        // Colchón cargado y velocidad real: para saber si los cortes son de la conexión o del proveedor
+        statsView = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.small_text))
+            setShadowLayer(6f, 0f, 2f, Color.BLACK)
+            gravity = Gravity.END
+            setPadding((12 * d).toInt(), 0, 0, 0)
+        }
+        topBar.addView(statsView)
         root.addView(topBar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
         errorView = TextView(this).apply {
@@ -189,6 +210,16 @@ class VodPlayerActivity : AppCompatActivity() {
             .setSeekForwardIncrementMs(30_000)
             .build()
         playerView.player = player
+        player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onBandwidthEstimate(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                totalLoadTimeMs: Int,
+                totalBytesLoaded: Long,
+                bitrateEstimate: Long,
+            ) {
+                bitrate = bitrateEstimate
+            }
+        })
         player.setAudioAttributes(
             androidx.media3.common.AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -241,6 +272,7 @@ class VodPlayerActivity : AppCompatActivity() {
         })
         handler.postDelayed(hideTitle, 4000)
         handler.postDelayed(autoSave, 15_000)
+        handler.post(updateStats)
     }
 
     /** Código del error con el código HTTP si lo hay (por ejemplo "servidor 403"). */
