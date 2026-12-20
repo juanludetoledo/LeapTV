@@ -11,8 +11,8 @@ android {
         applicationId = "com.juanlu.leaptv"
         minSdk = 24
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.3.2"
+        versionCode = 19
+        versionName = "1.3.3"
     }
 
     // La clave de firma NO está en el repositorio: GitHub Actions la crea desde los secretos
@@ -60,4 +60,6 @@ dependencies {
     implementation("androidx.media3:media3-ui:$media3")
     implementation("androidx.media3:media3-datasource:$media3")
     implementation("io.coil-kt:coil:2.7.0")
+    // Decodificador de audio propio (AC3, E-AC3, DTS…) para películas que el coche no sabe reproducir
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1")
 }

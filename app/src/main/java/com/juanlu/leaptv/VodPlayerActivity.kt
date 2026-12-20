@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -25,6 +26,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -46,6 +48,7 @@ class VodPlayerActivity : AppCompatActivity() {
 
     private lateinit var player: ExoPlayer
     private lateinit var titleView: TextView
+    private lateinit var topBar: LinearLayout
     private lateinit var errorView: TextView
     private val handler = Handler(Looper.getMainLooper())
     private var url = ""
@@ -71,7 +74,12 @@ class VodPlayerActivity : AppCompatActivity() {
             else super.getRetryDelayMsFor(info)
     }
 
-    private val hideTitle = Runnable { titleView.animate().alpha(0f).setDuration(400).start() }
+    private val hideTitle = Runnable { topBar.animate().alpha(0f).setDuration(400).withEndAction { topBar.visibility = View.INVISIBLE }.start() }
+
+    private fun showTopBar() {
+        topBar.visibility = View.VISIBLE
+        topBar.animate().alpha(1f).setDuration(200).start()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,15 +100,46 @@ class VodPlayerActivity : AppCompatActivity() {
         }
         root.addView(playerView, FrameLayout.LayoutParams(-1, -1))
 
+        // Barra de arriba: botón Volver (en el coche no hay botón atrás) y título
+        val d = resources.displayMetrics.density
+        topBar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((20 * d).toInt(), (20 * d).toInt(), (20 * d).toInt(), (28 * d).toInt())
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xCC000000.toInt(), 0x00000000),
+            )
+        }
+        val back = TextView(this).apply {
+            text = getString(R.string.vod_back)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.chip_text))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_prev, 0, 0, 0)
+            compoundDrawablePadding = (6 * d).toInt()
+            gravity = Gravity.CENTER_VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0x99000000.toInt())
+                setStroke((2 * d).toInt(), 0x66FFFFFF)
+                cornerRadius = 40 * d
+            }
+            setPadding((18 * d).toInt(), (12 * d).toInt(), (22 * d).toInt(), (12 * d).toInt())
+            isClickable = true
+            setOnClickListener { finish() }
+        }
+        topBar.addView(back)
         titleView = TextView(this).apply {
             text = title
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.menu_title))
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.menu_text))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
             setShadowLayer(8f, 0f, 2f, Color.BLACK)
-            val p = (24 * resources.displayMetrics.density).toInt()
-            setPadding(p, p, p, p)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding((18 * d).toInt(), 0, 0, 0)
         }
-        root.addView(titleView, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        topBar.addView(titleView, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
         errorView = TextView(this).apply {
             setTextColor(Color.WHITE)
@@ -125,7 +164,11 @@ class VodPlayerActivity : AppCompatActivity() {
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(20_000)
             .setReadTimeoutMs(30_000)
-        player = ExoPlayer.Builder(this)
+        // FFmpeg primero para el audio: así suenan AC3, E-AC3, DTS… aunque el coche no los soporte
+        val renderers = DefaultRenderersFactory(this)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            .setEnableDecoderFallback(true)
+        player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(PatientPolicy()))
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(30_000)
@@ -178,7 +221,7 @@ class VodPlayerActivity : AppCompatActivity() {
         // El título se ve al empezar y cada vez que se tocan los controles
         playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
             handler.removeCallbacks(hideTitle)
-            if (visibility == View.VISIBLE) titleView.animate().alpha(1f).setDuration(200).start()
+            if (visibility == View.VISIBLE) showTopBar()
             else handler.postDelayed(hideTitle, 300)
         })
         handler.postDelayed(hideTitle, 4000)
