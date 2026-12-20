@@ -26,6 +26,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -168,7 +169,21 @@ class VodPlayerActivity : AppCompatActivity() {
         val renderers = DefaultRenderersFactory(this)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             .setEnableDecoderFallback(true)
+        // Colchón grande para conexiones 4G: carga hasta 3 minutos por delante para aguantar los bajones,
+        // sin pasar de un tercio de la memoria de la app (los datos se guardan en memoria)
+        val maxBytes = (Runtime.getRuntime().maxMemory() / 3).coerceAtMost(160L * 1024 * 1024).toInt()
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                60_000,   // intenta tener siempre al menos 1 minuto cargado
+                180_000,  // y hasta 3 minutos
+                2_500,    // arranca en cuanto hay 2,5 s
+                10_000,   // tras un corte, espera a 10 s para no volver a cortarse enseguida
+            )
+            .setTargetBufferBytes(maxBytes)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
         player = ExoPlayer.Builder(this, renderers)
+            .setLoadControl(loadControl)
             .setMediaSourceFactory(DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(PatientPolicy()))
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(30_000)
