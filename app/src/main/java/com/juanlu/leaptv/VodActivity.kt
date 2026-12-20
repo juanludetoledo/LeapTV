@@ -130,9 +130,13 @@ class VodActivity : AppCompatActivity() {
     }
 
     // Al girar la pantalla se rehace (las listas siguen en memoria, así que es rápido)
+    // Solo se rehace la pantalla al girarla o cambiar de tamaño; el teclado del buscador u otros avisos no la tocan
+    private var lastShape = ""
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        recreate()
+        val shape = "${newConfig.screenWidthDp}x${newConfig.screenHeightDp}"
+        if (shape != lastShape) recreate()
     }
 
     override fun onDestroy() {
@@ -226,7 +230,8 @@ class VodActivity : AppCompatActivity() {
         // Contenido: cuadrícula de carátulas o lista de episodios
         val content = FrameLayout(this)
         val cfg = resources.configuration
-        wide = cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp >= 700
+        lastShape = "${cfg.screenWidthDp}x${cfg.screenHeightDp}"
+        wide = cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp >= 600
         val sideDp = if (cfg.smallestScreenWidthDp >= 720) 330 else 250
         val widthDp = cfg.screenWidthDp - (if (wide) sideDp + 12 else 0)
         val posterDp = if (resources.configuration.smallestScreenWidthDp >= 720) 190 else 120
