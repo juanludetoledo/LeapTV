@@ -30,3 +30,9 @@ Enlaces oficiales recopilados por [TDTChannels](https://www.tdtchannels.com). Le
 Creado por **Juan Luis García Ruiz** (@juanludetoledo)
 
 Apoya el proyecto: [Ko-fi](https://ko-fi.com/juanludetoledo) · [PayPal](https://paypal.me/Juanludetoledo)
+
+## Licencia
+
+LeapTV es software libre bajo la licencia GNU GPL v3 (ver el archivo `LICENSE`). Copyright © 2026 Juan Luis García Ruiz (@juanludetoledo).
+
+Incluye el decodificador de audio FFmpeg de Jellyfin (`org.jellyfin.media3:media3-ffmpeg-decoder`), también bajo GPL v3.
