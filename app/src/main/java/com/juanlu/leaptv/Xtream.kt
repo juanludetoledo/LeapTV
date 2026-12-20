@@ -173,6 +173,16 @@ object Xtream {
     private fun JSONObject.str(k: String): String = if (!has(k) || isNull(k)) "" else optString(k).trim()
 }
 
+/** Películas y series favoritas, por cuenta. */
+object VodFavorites {
+    private const val KEY = "vod_fav"
+    fun load(ctx: Context): MutableSet<String> =
+        HashSet(ctx.getSharedPreferences("leaptv", Context.MODE_PRIVATE).getStringSet(KEY, emptySet()) ?: emptySet())
+    fun save(ctx: Context, set: Set<String>) =
+        ctx.getSharedPreferences("leaptv", Context.MODE_PRIVATE).edit().putStringSet(KEY, HashSet(set)).apply()
+    fun key(a: XtreamAccount, i: VodItem) = a.key + "|" + (if (i.isSeries) "s" else "m") + "|" + i.id
+}
+
 /** "Seguir viendo": por dónde se quedó cada película o episodio. */
 object VodProgress {
     data class Entry(val url: String, val title: String, val poster: String, val position: Long, val duration: Long)

@@ -87,6 +87,19 @@ class VodActivity : AppCompatActivity() {
 
     private val CONTINUE = "\u0000continuar"
     private val NEWEST = "\u0000novedades"
+    private val FAVS = "\u0000favoritas"
+
+    /** Orden de la cuadrícula: 0 = más recientes, 1 = A–Z, 2 = mejor nota. */
+    private var sortMode = 0
+    private lateinit var sortChip: TextView
+    private lateinit var sidebar: RecyclerView
+    private val sideAdapter = SideAdapter()
+    /** Pantalla ancha (coche o tablet en horizontal): categorías en columna a la izquierda. */
+    private var wide = false
+    private var favs: MutableSet<String> = HashSet()
+
+    /** Una entrada de la lista de categorías. tag null = Todas. count < 0 = sin contador. */
+    private class Entry(val tag: String?, val label: String, val icon: Int?, val count: Int)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,6 +109,7 @@ class VodActivity : AppCompatActivity() {
             finish()
             return
         }
+        favs = VodFavorites.load(this)
         buildUi()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -113,6 +127,12 @@ class VodActivity : AppCompatActivity() {
         super.onResume()
         // Al volver del reproductor, Seguir viendo puede haber cambiado
         if (::list.isInitialized && openSeries == null) refresh()
+    }
+
+    // Al girar la pantalla se rehace (las listas siguen en memoria, así que es rápido)
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        recreate()
     }
 
     override fun onDestroy() {
@@ -182,6 +202,8 @@ class VodActivity : AppCompatActivity() {
             }
         }
         second.addView(searchBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
+        sortChip = chip(sortLabel(), R.drawable.ic_tune) { cycleSort() }
+        second.addView(sortChip, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
         root.addView(second)
 
         // Fila 3: categorías (o temporadas, con una serie abierta)
@@ -203,7 +225,10 @@ class VodActivity : AppCompatActivity() {
 
         // Contenido: cuadrícula de carátulas o lista de episodios
         val content = FrameLayout(this)
-        val widthDp = resources.configuration.screenWidthDp
+        val cfg = resources.configuration
+        wide = cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp >= 700
+        val sideDp = if (cfg.smallestScreenWidthDp >= 720) 330 else 250
+        val widthDp = cfg.screenWidthDp - (if (wide) sideDp + 12 else 0)
         val posterDp = if (resources.configuration.smallestScreenWidthDp >= 720) 190 else 120
         grid = GridLayoutManager(this, (widthDp / posterDp).coerceIn(2, 9))
         list = RecyclerView(this).apply {
@@ -226,7 +251,17 @@ class VodActivity : AppCompatActivity() {
             visibility = View.GONE
         }
         content.addView(emptyView, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
-        root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+        val body = LinearLayout(this)
+        sidebar = RecyclerView(this).apply {
+            layoutManager = LinearLayoutManager(this@VodActivity)
+            adapter = sideAdapter
+            clipToPadding = false
+            setPadding(0, dp(4), 0, dp(24))
+            visibility = if (wide) View.VISIBLE else View.GONE
+        }
+        body.addView(sidebar, LinearLayout.LayoutParams(dp(sideDp), -1).apply { marginEnd = dp(12) })
+        body.addView(content, LinearLayout.LayoutParams(0, -1, 1f))
+        root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
 
@@ -295,30 +330,44 @@ class VodActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun showCategories() {
-        chipRow.removeAllViews()
+    /** Seguir viendo, Novedades, Favoritas, Todas y después las del proveedor (estrenos primero), con su número. */
+    private fun categoryEntries(): List<Entry> {
         val cats = if (seriesTab) seriesCats else movieCats
         val items = (if (seriesTab) series else movies).orEmpty()
-        // Solo categorías con contenido
-        val used = items.mapTo(HashSet()) { it.category }
-        if (!seriesTab && VodProgress.all(this).isNotEmpty()) {
-            chipRow.addView(chip(getString(R.string.vod_continue), R.drawable.ic_timer) { pickCategory(CONTINUE) }.apply { tag = CONTINUE })
-        }
-        chipRow.addView(chip(getString(R.string.vod_new), R.drawable.ic_star) { pickCategory(NEWEST) }.apply { tag = NEWEST })
-        chipRow.addView(chip(getString(R.string.vod_all), null) { pickCategory(null) }.apply { tag = "" })
-        // Las categorías de estrenos y novedades del proveedor van primero; el resto, en su orden
+        val counts = items.groupingBy { it.category }.eachCount()
+        val out = mutableListOf<Entry>()
+        val progress = VodProgress.all(this).size
+        if (!seriesTab && progress > 0) out += Entry(CONTINUE, getString(R.string.vod_continue), R.drawable.ic_timer, progress)
+        out += Entry(NEWEST, getString(R.string.vod_new), R.drawable.ic_star, -1)
+        out += Entry(FAVS, getString(R.string.vod_favs), R.drawable.ic_heart, items.count { favs.contains(VodFavorites.key(account, it)) })
+        out += Entry(null, getString(R.string.vod_all), null, items.size)
         val first = listOf("estreno", "novedad", "nuevo", "premiere", "new release", "cine")
-        val (top, rest) = cats.filter { it.first in used }.partition { c ->
+        val (top, rest) = cats.filter { (counts[it.first] ?: 0) > 0 }.partition { c ->
             val n = Xtream.normalize(c.second)
             first.any { n.contains(it) }
         }
-        (top + rest).forEach { (id, name) ->
-            chipRow.addView(chip(name, null) { pickCategory(id) }.apply { tag = id })
+        (top + rest).forEach { (id, name) -> out += Entry(id, name, null, counts[id] ?: 0) }
+        return out
+    }
+
+    private fun showCategories() {
+        val entries = categoryEntries()
+        if (wide) {
+            chipScroll.visibility = View.GONE
+            sideAdapter.items = entries
+        } else {
+            chipScroll.visibility = View.VISIBLE
+            chipRow.removeAllViews()
+            entries.forEach { e ->
+                chipRow.addView(chip(e.label, e.icon) { pickCategory(e.tag) }.apply { tag = e.tag ?: "" })
+            }
         }
         markChips()
     }
 
     private fun pickCategory(id: String?) {
+        if (openSeries != null) closeSeries(refreshList = false)
+        if (query.isNotEmpty()) searchBox.setText("")
         category = id
         markChips()
         refresh()
@@ -330,19 +379,39 @@ class VodActivity : AppCompatActivity() {
             val v = chipRow.getChildAt(i)
             v.isSelected = (v.tag as? String).let { if (it.isNullOrEmpty()) category == null else it == category }
         }
+        sideAdapter.notifyDataSetChanged()
     }
 
-    /** Aplica pestaña, categoría y búsqueda, y pinta la cuadrícula. */
+    private fun sortLabel() = getString(
+        when (sortMode) { 1 -> R.string.vod_sort_az; 2 -> R.string.vod_sort_rating; else -> R.string.vod_sort_recent },
+    )
+
+    private fun cycleSort() {
+        sortMode = (sortMode + 1) % 3
+        sortChip.text = sortLabel()
+        refresh()
+        list.scrollToPosition(0)
+    }
+
+    private fun sorted(items: List<VodItem>): List<VodItem> = when (sortMode) {
+        1 -> items.sortedBy { it.search }
+        2 -> items.sortedByDescending { it.rating.replace(',', '.').toDoubleOrNull() ?: 0.0 }
+        else -> newest(items)
+    }
+
+    /** Aplica pestaña, categoría, búsqueda y orden, y pinta la cuadrícula. */
     private fun refresh() {
         if (openSeries != null) return
+        val base = (if (seriesTab) series else movies).orEmpty()
         val items: List<VodItem> = when {
-            query.isNotEmpty() -> (if (seriesTab) series else movies).orEmpty().filter { it.search.contains(query) }
+            query.isNotEmpty() -> sorted(base.filter { it.search.contains(query) })
             category == CONTINUE -> VodProgress.all(this).map {
                 VodItem(it.url, it.title, it.poster, CONTINUE, "", "", isSeries = false, url = it.url)
             }
-            category == NEWEST -> newest((if (seriesTab) series else movies).orEmpty()).take(200)
-            category == null -> newest((if (seriesTab) series else movies).orEmpty())
-            else -> (if (seriesTab) series else movies).orEmpty().filter { it.category == category }
+            category == NEWEST -> newest(base).take(200)
+            category == FAVS -> sorted(base.filter { favs.contains(VodFavorites.key(account, it)) })
+            category == null -> sorted(base)
+            else -> sorted(base.filter { it.category == category })
         }
         if ((if (seriesTab) series else movies) == null && category != CONTINUE) return
         heading.visibility = if (query.isNotEmpty()) View.VISIBLE else View.GONE
@@ -350,8 +419,23 @@ class VodActivity : AppCompatActivity() {
         list.layoutManager = grid
         list.adapter = posterAdapter
         posterAdapter.items = items
-        if (items.isEmpty()) showEmpty(getString(if (query.isNotEmpty()) R.string.vod_no_results else R.string.vod_empty))
+        if (items.isEmpty()) showEmpty(getString(when {
+            query.isNotEmpty() -> R.string.vod_no_results
+            category == FAVS -> R.string.vod_favs_empty
+            else -> R.string.vod_empty
+        }))
         else emptyView.visibility = View.GONE
+    }
+
+    /** Mantener pulsada una carátula: añadir o quitar de Favoritas. */
+    private fun toggleFavorite(item: VodItem) {
+        val key = VodFavorites.key(account, item)
+        val added = favs.add(key)
+        if (!added) favs.remove(key)
+        VodFavorites.save(this, favs)
+        Toast.makeText(this, if (added) R.string.vod_fav_added else R.string.vod_fav_removed, Toast.LENGTH_SHORT).show()
+        if (category == FAVS) refresh() else posterAdapter.notifyDataSetChanged()
+        showCategories()
     }
 
     /** De más reciente a más antigua. Si el proveedor no da fechas, se deja su orden (lo último añadido suele ir al final). */
@@ -466,6 +550,7 @@ class VodActivity : AppCompatActivity() {
         openSeries = item
         heading.text = item.name
         heading.visibility = View.VISIBLE
+        chipScroll.visibility = View.VISIBLE
         chipRow.removeAllViews()
         chipRow.addView(chip(getString(R.string.vod_back_series), R.drawable.ic_prev) { closeSeries() })
         list.layoutManager = LinearLayoutManager(this)
@@ -503,6 +588,7 @@ class VodActivity : AppCompatActivity() {
         openSeries = null
         seasons = emptyMap()
         heading.visibility = View.GONE
+        if (wide) chipScroll.visibility = View.GONE
         if (refreshList) { showCategories(); refresh() }
     }
 
@@ -519,7 +605,7 @@ class VodActivity : AppCompatActivity() {
         var items: List<VodItem> = emptyList()
             set(value) { field = value; notifyDataSetChanged() }
 
-        inner class Holder(v: View, val image: ImageView, val title: TextView, val sub: TextView, val badge: TextView) : RecyclerView.ViewHolder(v)
+        inner class Holder(v: View, val image: ImageView, val title: TextView, val sub: TextView, val badge: TextView, val fav: ImageView) : RecyclerView.ViewHolder(v)
 
         override fun getItemCount() = items.size
 
@@ -546,6 +632,13 @@ class VodActivity : AppCompatActivity() {
                 setPadding(dp(8), dp(3), dp(8), dp(3))
             }
             frame.addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
+            val fav = ImageView(parent.context).apply {
+                setImageResource(R.drawable.ic_heart)
+                setColorFilter(color(R.color.rose))
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC000000.toInt()) }
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+            }
+            frame.addView(fav, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.TOP or Gravity.START).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
             box.addView(frame)
             val title = TextView(parent.context).apply {
                 setTextColor(color(R.color.text))
@@ -563,7 +656,7 @@ class VodActivity : AppCompatActivity() {
             }
             box.addView(sub)
             box.layoutParams = RecyclerView.LayoutParams(-1, -2)
-            return Holder(box, image, title, sub, badge)
+            return Holder(box, image, title, sub, badge, fav)
         }
 
         override fun onBindViewHolder(h: Holder, position: Int) {
@@ -581,7 +674,74 @@ class VodActivity : AppCompatActivity() {
             h.image.dispose()
             h.image.setImageDrawable(null)
             if (item.poster.isNotBlank()) h.image.load(item.poster) { crossfade(true) }
+            h.fav.visibility = if (item.url == null && favs.contains(VodFavorites.key(account, item))) View.VISIBLE else View.GONE
             h.itemView.setOnClickListener { openItem(item) }
+            h.itemView.setOnLongClickListener {
+                if (item.url == null) toggleFavorite(item)
+                true
+            }
+        }
+    }
+
+    /** Columna de categorías (pantalla ancha): nombre a la izquierda y número de títulos a la derecha. */
+    private inner class SideAdapter : RecyclerView.Adapter<SideAdapter.Holder>() {
+        var items: List<Entry> = emptyList()
+            set(value) { field = value; notifyDataSetChanged() }
+
+        inner class Holder(v: View, val icon: ImageView, val label: TextView, val count: TextView) : RecyclerView.ViewHolder(v)
+
+        override fun getItemCount() = items.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+            val row = LinearLayout(parent.context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                isClickable = true
+                isFocusable = true
+                layoutParams = RecyclerView.LayoutParams(-1, -2).apply { bottomMargin = dp(4) }
+            }
+            val icon = ImageView(parent.context)
+            row.addView(icon, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(12) })
+            val label = TextView(parent.context).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, px(R.dimen.body_text))
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            row.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+            val count = TextView(parent.context).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, px(R.dimen.small_text))
+                setPadding(dp(10), 0, 0, 0)
+            }
+            row.addView(count)
+            return Holder(row, icon, label, count)
+        }
+
+        override fun onBindViewHolder(h: Holder, position: Int) {
+            val e = items[position]
+            val selected = if (e.tag == null) category == null else e.tag == category
+            h.label.text = e.label
+            h.label.setTextColor(color(if (selected) R.color.accent else R.color.text))
+            h.label.setTypeface(null, if (selected || e.icon != null) Typeface.BOLD else Typeface.NORMAL)
+            h.count.text = if (e.count >= 0) e.count.toString() else ""
+            h.count.setTextColor(color(if (selected) R.color.accent else R.color.text_dim))
+            if (e.icon != null) {
+                h.icon.visibility = View.VISIBLE
+                h.icon.setImageResource(e.icon)
+                h.icon.setColorFilter(color(when (e.tag) {
+                    FAVS -> R.color.rose
+                    NEWEST -> R.color.amber
+                    CONTINUE -> R.color.violet
+                    else -> R.color.accent
+                }))
+            } else {
+                h.icon.visibility = View.GONE
+            }
+            h.itemView.background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(if (selected) 0x3314B8A6 else color(R.color.row))
+                if (selected) setStroke(dp(2), color(R.color.accent))
+            }
+            h.itemView.setOnClickListener { pickCategory(e.tag) }
         }
     }
 

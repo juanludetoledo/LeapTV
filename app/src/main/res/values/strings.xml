@@ -144,4 +144,11 @@
     <string name="vod_http_code">el servidor respondió %d</string>
     <string name="vod_back">Volver</string>
     <string name="vod_new">Novedades</string>
+    <string name="vod_favs">Favoritas</string>
+    <string name="vod_favs_empty">Aún no tienes favoritas. Mantén pulsada una carátula para añadirla.</string>
+    <string name="vod_fav_added">Añadida a Favoritas</string>
+    <string name="vod_fav_removed">Quitada de Favoritas</string>
+    <string name="vod_sort_recent">Recientes</string>
+    <string name="vod_sort_az">A–Z</string>
+    <string name="vod_sort_rating">Mejor nota</string>
 </resources>
