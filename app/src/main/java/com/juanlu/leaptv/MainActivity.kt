@@ -185,11 +185,9 @@ class MainActivity : AppCompatActivity() {
         val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
             .setBufferDurationsMs(20_000, 50_000, 3_000, 8_000)
             .build()
-        // Audio AC3/E-AC3: primero el decodificador del coche; FFmpeg solo si el coche no sabe
-        // (con FFmpeg delante algunos canales Full HD iban acelerados)
-        val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(this)
-            .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-            .setEnableDecoderFallback(true)
+        // Audio siempre en estéreo de 16 bits: con 5.1 o paso directo algunas pantallas desincronizan
+        // la imagen (canales Full HD acelerados). FFmpeg solo si el coche no sabe con ese audio.
+        val renderers = StereoAudio.renderers(this, ffmpegFirst = false)
         player = ExoPlayer.Builder(this, renderers).setLoadControl(loadControl).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder()
@@ -201,9 +199,11 @@ class MainActivity : AppCompatActivity() {
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
                     loading.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
-                    if (state == Player.STATE_READY) liveRetries = 0
+                    if (state == Player.STATE_READY) { liveRetries = 0; updateFormatInfo() }
                     if (state == Player.STATE_READY && !drivingMode) message.visibility = View.GONE
                 }
+
+                override fun onTracksChanged(tracks: androidx.media3.common.Tracks) = updateFormatInfo()
 
                 override fun onPlayerError(error: PlaybackException) {
                     if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
@@ -363,6 +363,16 @@ class MainActivity : AppCompatActivity() {
             warnIfAbroad()
             openWeb(ch.web)
         }
+    }
+
+    /** Nombre del canal y, debajo en pequeño, el formato real (resolución, fps, códecs). */
+    private fun updateFormatInfo() {
+        val ch = current ?: return
+        val info = if (ch.isNative) StereoAudio.describe(player.videoFormat, player.audioFormat) else ""
+        if (info.isEmpty()) { overlayName.text = ch.name; return }
+        val text = android.text.SpannableString(ch.name + "\n" + info)
+        text.setSpan(android.text.style.RelativeSizeSpan(0.6f), ch.name.length + 1, text.length, 0)
+        overlayName.text = text
     }
 
     /** Reintentos seguidos del canal actual tras un fallo de red; vuelve a 0 cuando arranca o se cambia de canal. */

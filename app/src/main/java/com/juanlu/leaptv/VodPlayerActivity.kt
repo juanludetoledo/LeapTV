@@ -189,9 +189,7 @@ class VodPlayerActivity : AppCompatActivity() {
             .setConnectTimeoutMs(20_000)
             .setReadTimeoutMs(30_000)
         // FFmpeg primero para el audio: así suenan AC3, E-AC3, DTS… aunque el coche no los soporte
-        val renderers = DefaultRenderersFactory(this)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
-            .setEnableDecoderFallback(true)
+        val renderers = StereoAudio.renderers(this, ffmpegFirst = true)
         // Colchón grande para conexiones 4G: carga hasta 3 minutos por delante para aguantar los bajones,
         // sin pasar de un tercio de la memoria de la app (los datos se guardan en memoria)
         val maxBytes = (Runtime.getRuntime().maxMemory() / 3).coerceAtMost(160L * 1024 * 1024).toInt()
