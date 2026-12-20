@@ -187,7 +187,7 @@ class MainActivity : AppCompatActivity() {
             .build()
         // Audio siempre en estéreo de 16 bits: con 5.1 o paso directo algunas pantallas desincronizan
         // la imagen (canales Full HD acelerados). FFmpeg solo si el coche no sabe con ese audio.
-        val renderers = StereoAudio.renderers(this, ffmpegFirst = false)
+        val renderers = StereoAudio.renderers(this, ffmpegFirst = false, ffmpeg = !compatCarAudio())
         player = ExoPlayer.Builder(this, renderers).setLoadControl(loadControl).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder()
@@ -365,6 +365,37 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ---------- Compatibilidad de vídeo (se guarda y se queda puesta) ----------
+
+    /** 0 Normal · 1 Canales entrelazados · 2 Audio solo del coche · 3 Entrelazados + audio del coche */
+    private fun compatMode() = prefs.getInt("compat_mode", 0)
+    private fun compatInterlaced() = compatMode() == 1 || compatMode() == 3
+    private fun compatCarAudio() = compatMode() == 2 || compatMode() == 3
+
+    private fun compatLabels() = listOf(
+        getString(R.string.compat_normal),
+        getString(R.string.compat_interlaced),
+        getString(R.string.compat_car_audio),
+        getString(R.string.compat_both),
+    )
+
+    private fun showCompatChoice() {
+        showChoice(
+            title = getString(R.string.compat_title),
+            message = getString(R.string.compat_message),
+            options = compatLabels(),
+            selected = compatMode(),
+        ) { choice ->
+            if (choice == compatMode()) return@showChoice
+            prefs.edit().putInt("compat_mode", choice).apply()
+            // Se rehace el reproductor con el modo nuevo y se vuelve a poner el canal que se estaba viendo
+            player.release()
+            setupPlayer()
+            current?.let { ch -> if (ch.isNative) playStream(ch, streamIndex) }
+            Toast.makeText(this, getString(R.string.compat_saved, compatLabels()[choice]), Toast.LENGTH_LONG).show()
+        }
+    }
+
     /** Nombre del canal y, debajo en pequeño, el formato real (resolución, fps, códecs). */
     private fun updateFormatInfo() {
         val ch = current ?: return
@@ -436,9 +467,27 @@ class MainActivity : AppCompatActivity() {
                 .build(),
         ).build()
         // La política paciente solo para IPTV; la TDT mantiene el comportamiento de siempre
-        val factory = DefaultMediaSourceFactory(dataSource)
-        if (iptv) factory.setLoadErrorHandlingPolicy(PatientLivePolicy())
-        player.setMediaSource(factory.createMediaSource(item))
+        val source = if (compatInterlaced()) {
+            // Modo canales entrelazados: el lector de TS analiza el vídeo con más cuidado para calcular bien
+            // los tiempos de cada imagen (vídeo 1080i que algunos coches muestran acelerado)
+            val flags = androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS or
+                androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
+            if (ch.streams[index].contains(".m3u8", ignoreCase = true)) {
+                androidx.media3.exoplayer.hls.HlsMediaSource.Factory(dataSource)
+                    .setExtractorFactory(androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory(flags, true))
+                    .apply { if (iptv) setLoadErrorHandlingPolicy(PatientLivePolicy()) }
+                    .createMediaSource(item)
+            } else {
+                DefaultMediaSourceFactory(dataSource, androidx.media3.extractor.DefaultExtractorsFactory().setTsExtractorFlags(flags))
+                    .apply { if (iptv) setLoadErrorHandlingPolicy(PatientLivePolicy()) }
+                    .createMediaSource(item)
+            }
+        } else {
+            val factory = DefaultMediaSourceFactory(dataSource)
+            if (iptv) factory.setLoadErrorHandlingPolicy(PatientLivePolicy())
+            factory.createMediaSource(item)
+        }
+        player.setMediaSource(source)
         player.setPlaybackSpeed(1f)
         player.prepare()
         player.playWhenReady = true
@@ -495,6 +544,7 @@ class MainActivity : AppCompatActivity() {
                 MenuRow(R.drawable.ic_car, getColor(R.color.amber), getString(R.string.settings_driving_title),
                     getString(if (drivingMode) R.string.driving_sub_on else R.string.driving_sub_off)) { showDrivingChoice() },
                 MenuRow(R.drawable.ic_timer, getColor(R.color.violet), getString(R.string.sleep_title), sleepText) { showSleepChoice() },
+                MenuRow(R.drawable.ic_tune, getColor(R.color.rose), getString(R.string.compat_title), compatLabels()[compatMode()]) { showCompatChoice() },
                 MenuRow(R.drawable.ic_fullscreen, getColor(R.color.sky), getString(R.string.bars_title),
                     getString(if (prefs.getBoolean("hide_bars", false)) R.string.bars_sub_hide else R.string.bars_sub_show)) { showBarsChoice() },
                 MenuRow(R.drawable.ic_tv, getColor(R.color.accent), getString(R.string.iptv_title),

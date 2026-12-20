@@ -21,8 +21,11 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object StereoAudio {
 
-    /** [ffmpegFirst]: FFmpeg antes que el decodificador del coche (videoclub) o solo como respaldo (TV). */
-    fun renderers(context: Context, ffmpegFirst: Boolean): DefaultRenderersFactory =
+    /**
+     * [ffmpegFirst]: FFmpeg antes que el decodificador del coche (videoclub) o solo como respaldo (TV).
+     * [ffmpeg] = false: sin FFmpeg, solo el decodificador del coche (modo de compatibilidad).
+     */
+    fun renderers(context: Context, ffmpegFirst: Boolean, ffmpeg: Boolean = true): DefaultRenderersFactory =
         object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
                 context: Context,
@@ -37,8 +40,11 @@ object StereoAudio {
                     .build()
         }
             .setExtensionRendererMode(
-                if (ffmpegFirst) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
-                else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON,
+                when {
+                    !ffmpeg -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF
+                    ffmpegFirst -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+                    else -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
+                },
             )
             .setEnableDecoderFallback(true)
 

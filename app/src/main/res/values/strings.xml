@@ -161,4 +161,11 @@
     <string name="bars_hide">Ocultas en pantalla completa</string>
     <string name="bars_sub_show">Visibles siempre</string>
     <string name="bars_sub_hide">Ocultas en pantalla completa</string>
+    <string name="compat_title">Compatibilidad de vídeo</string>
+    <string name="compat_message">Si algún canal (por ejemplo los Full HD) se ve acelerado o con el sonido desfasado, prueba otro modo con ese canal puesto. El que elijas se queda guardado.</string>
+    <string name="compat_normal">Normal</string>
+    <string name="compat_interlaced">Canales entrelazados (1080i)</string>
+    <string name="compat_car_audio">Audio solo del coche (sin FFmpeg)</string>
+    <string name="compat_both">Entrelazados + audio del coche</string>
+    <string name="compat_saved">Modo guardado: %s</string>
 </resources>
