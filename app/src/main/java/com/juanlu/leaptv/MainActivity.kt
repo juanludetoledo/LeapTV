@@ -185,9 +185,10 @@ class MainActivity : AppCompatActivity() {
         val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
             .setBufferDurationsMs(20_000, 50_000, 3_000, 8_000)
             .build()
-        // Audio AC3/E-AC3 (habitual en canales deportivos) aunque el coche no lo soporte
+        // Audio AC3/E-AC3: primero el decodificador del coche; FFmpeg solo si el coche no sabe
+        // (con FFmpeg delante algunos canales Full HD iban acelerados)
         val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(this)
-            .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
         player = ExoPlayer.Builder(this, renderers).setLoadControl(loadControl).build().apply {
             setAudioAttributes(
@@ -398,21 +399,21 @@ class MainActivity : AppCompatActivity() {
             .setDefaultRequestProperties(headers)
         // Sirve tanto HLS (m3u8) como streams directos (ts, mp4) de listas propias
         val iptv = userCategories.any { cat -> cat.channels.contains(ch) }
-        val item = MediaItem.Builder().setUri(ch.streams[index]).apply {
-            // Canales IPTV: unos 20 s por detrás del directo, así hay colchón para los bajones del 4G
-            if (iptv) setLiveConfiguration(
-                MediaItem.LiveConfiguration.Builder()
-                    .setTargetOffsetMs(20_000)
-                    .setMinPlaybackSpeed(1f)
-                    .setMaxPlaybackSpeed(1f)
-                    .build(),
-            )
-        }.build()
+        val item = MediaItem.Builder().setUri(ch.streams[index]).setLiveConfiguration(
+            MediaItem.LiveConfiguration.Builder()
+                // Canales IPTV: unos 20 s por detrás del directo, así hay colchón para los bajones del 4G
+                .apply { if (iptv) setTargetOffsetMs(20_000) }
+                // Velocidad siempre normal: nunca se acelera para alcanzar el directo
+                .setMinPlaybackSpeed(1f)
+                .setMaxPlaybackSpeed(1f)
+                .build(),
+        ).build()
         player.setMediaSource(
             DefaultMediaSourceFactory(dataSource)
                 .setLoadErrorHandlingPolicy(PatientLivePolicy())
                 .createMediaSource(item),
         )
+        player.setPlaybackSpeed(1f)
         player.prepare()
         player.playWhenReady = true
     }
