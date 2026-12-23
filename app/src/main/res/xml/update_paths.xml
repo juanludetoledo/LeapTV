@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Carpeta donde se descargan las actualizaciones para pasarlas al instalador de Android -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>

@@ -1054,7 +1054,9 @@ class MainActivity : AppCompatActivity() {
         showMenu(
             title = getString(R.string.update_title, release.version),
             rows = listOf(
-                MenuRow(R.drawable.ic_download, getColor(R.color.emerald), getString(R.string.update_download),
+                MenuRow(R.drawable.ic_download, getColor(R.color.emerald), getString(R.string.update_install),
+                    getString(R.string.update_install_sub)) { installNow(release) },
+                MenuRow(R.drawable.ic_list, getColor(R.color.sky), getString(R.string.update_download),
                     getString(R.string.update_download_sub)) { pickWhereToSave(release) },
                 MenuRow(R.drawable.ic_timer, getColor(R.color.violet), getString(R.string.update_later), null) { },
                 MenuRow(R.drawable.ic_trash, getColor(R.color.rose), getString(R.string.update_skip), null) {
@@ -1063,6 +1065,64 @@ class MainActivity : AppCompatActivity() {
             ),
             footer = getString(R.string.update_footer, appVersion()),
         )
+    }
+
+    /** Actualización que espera a que el usuario dé permiso para instalar apps. */
+    private var pendingInstall: Release? = null
+
+    /** Instalar ahora: descarga y abre el instalador de Android (tablet o móvil). */
+    private fun installNow(release: Release) {
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            // Android pide permiso una vez: al volver a la app se sigue solo (ver onResume)
+            pendingInstall = release
+            Toast.makeText(this, R.string.update_allow_install, Toast.LENGTH_LONG).show()
+            val opened = runCatching {
+                startActivity(
+                    android.content.Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        android.net.Uri.parse("package:$packageName"),
+                    ),
+                )
+            }.isSuccess
+            if (!opened) {
+                pendingInstall = null
+                Toast.makeText(this, R.string.update_install_blocked, Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        val dir = java.io.File(cacheDir, "updates").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }   // borra descargas anteriores
+        val file = java.io.File(dir, release.apkName)
+        Toast.makeText(this, getString(R.string.update_downloading, 0), Toast.LENGTH_SHORT).show()
+        Thread {
+            val result = runCatching {
+                var shown = 0
+                Updates.download(release.apkUrl, java.io.FileOutputStream(file)) { p ->
+                    if (p >= shown + 25) { shown = p - p % 25; runOnUiThread { showMessageToast(getString(R.string.update_downloading, shown)) } }
+                }
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onFailure {
+                    file.delete()
+                    Toast.makeText(this, getString(R.string.update_failed, it.message ?: ""), Toast.LENGTH_LONG).show()
+                }
+                result.onSuccess { openInstaller(file) }
+            }
+        }.start()
+    }
+
+    private fun openInstaller(file: java.io.File) {
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.updates", file)
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            // El sistema (por ejemplo el del coche) no deja instalar desde apps: queda la opción del USB
+            Toast.makeText(this, R.string.update_install_blocked, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun pickWhereToSave(release: Release) {
@@ -1230,6 +1290,12 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         applySystemBars()
+        // Vuelve de dar (o no) el permiso de instalar apps
+        pendingInstall?.let { release ->
+            pendingInstall = null
+            if (android.os.Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()) installNow(release)
+            else Toast.makeText(this, R.string.update_install_blocked, Toast.LENGTH_LONG).show()
+        }
         if (current?.isNative == true) player.play() else webView?.onResume()
     }
 

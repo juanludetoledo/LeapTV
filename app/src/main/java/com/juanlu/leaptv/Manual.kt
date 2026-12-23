@@ -127,9 +127,15 @@ Si algún canal (por ejemplo los Full HD) se ve acelerado o con el sonido desfas
     Section(R.drawable.ic_download, R.color.emerald, "Actualizar la app", "Descargar la nueva versión al USB",
         """
 • Al abrir la app, si hay una versión nueva, sale un aviso. También puedes ir a Ajustes → Buscar actualizaciones.
-• Pulsa «Descargar» y elige dónde guardarla, por ejemplo el USB.
+## En tablet o móvil: Instalar ahora
+• Pulsa «Instalar ahora». La primera vez Android te pide permitir que LeapTV instale apps: activa «Permitir de esta fuente» y vuelve atrás.
+• Se descarga y se abre el instalador: pulsa Actualizar.
+
+## En el coche: Guardar en el USB
+• Pulsa «Guardar en el USB» y elige el USB.
 • Luego instálala como siempre: abre Vivaldi, entra en los archivos, elige el USB y toca el archivo.
-• Tus favoritos, listas y ajustes se conservan.
+
+Tus favoritos, listas y ajustes se conservan.
 """.trimIndent()),
 
     Section(R.drawable.ic_refresh, R.color.rose, "Problemas frecuentes", "Qué hacer si algo falla",
