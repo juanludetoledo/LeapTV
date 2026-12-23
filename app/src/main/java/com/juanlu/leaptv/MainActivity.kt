@@ -53,6 +53,42 @@ class MainActivity : AppCompatActivity() {
     private lateinit var categoryList: RecyclerView
     private lateinit var channelList: RecyclerView
     private lateinit var playerArea: FrameLayout
+
+    /** Reproductor VLC (Ajustes → Reproductor). Se crea solo si se usa. */
+    private var vlc: VlcEngine? = null
+    private fun useVlc() = prefs.getInt("engine", 0) == 1 && !drivingMode
+
+    private fun vlcEngine(): VlcEngine = vlc ?: run {
+        val layout = org.videolan.libvlc.util.VLCVideoLayout(this).apply { visibility = View.GONE }
+        // Encima del reproductor normal y debajo de la web, el cargando y los botones
+        playerArea.addView(layout, 1, FrameLayout.LayoutParams(-1, -1))
+        VlcEngine(
+            this, layout,
+            onPlaying = {
+                loading.visibility = View.GONE
+                if (!drivingMode) message.visibility = View.GONE
+                liveRetries = 0
+                updateFormatInfo()
+            },
+            onBuffering = { buffering -> loading.visibility = if (buffering) View.VISIBLE else View.GONE },
+            onError = { vlcFailed() },
+        ).also { it.setFormat(if (!fullscreen) 1 else format); vlc = it }
+    }
+
+    /** VLC no pudo con la fuente: reintenta una vez y si no pasa a la siguiente (como el reproductor normal). */
+    private fun vlcFailed() {
+        val ch = current ?: return
+        val index = streamIndex
+        if (liveRetries < 2) {
+            liveRetries++
+            loading.visibility = View.VISIBLE
+            handler.postDelayed({ if (current == ch && streamIndex == index && vlc?.active == true) playStream(ch, index) }, 2000L * liveRetries)
+            return
+        }
+        playStream(ch, index + 1)
+    }
+
+    private fun stopVlc() { vlc?.stop() }
     private lateinit var playerView: PlayerView
     private lateinit var webContainer: FrameLayout
     private lateinit var loading: ProgressBar
@@ -377,10 +413,12 @@ class MainActivity : AppCompatActivity() {
         } else if (drivingMode) {
             // Las web oficiales solo se ven con imagen: no se abren en modo conducción
             player.stop()
+            stopVlc()
             closeWeb()
             showMessage(getString(R.string.driving_web_text))
         } else {
             player.stop()
+            stopVlc()
             warnIfAbroad()
             openWeb(ch.web)
         }
@@ -433,7 +471,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateFormatInfo() {
         val ch = current ?: return
-        val info = if (ch.isNative) StereoAudio.describe(player.videoFormat, player.audioFormat) + decoderText() else ""
+        val info = when {
+            !ch.isNative -> ""
+            vlc?.active == true -> getString(R.string.engine_vlc_info)
+            else -> StereoAudio.describe(player.videoFormat, player.audioFormat) + decoderText()
+        }
         if (info.isEmpty()) { overlayName.text = ch.name; return }
         val text = android.text.SpannableString(ch.name + "\n" + info)
         text.setSpan(android.text.style.RelativeSizeSpan(0.6f), ch.name.length + 1, text.length, 0)
@@ -471,6 +513,7 @@ class MainActivity : AppCompatActivity() {
         streamIndex = index
         if (index >= ch.streams.size) {
             player.stop()
+            stopVlc()
             if (ch.web.isNotBlank() && !drivingMode) {
                 Toast.makeText(this, getString(R.string.fallback_web, ch.name), Toast.LENGTH_LONG).show()
                 openWeb(ch.web)
@@ -479,6 +522,18 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
+        if (useVlc()) {
+            // Reproductor VLC: el normal se para y se oculta para que no tape la imagen
+            player.stop()
+            playerView.visibility = View.INVISIBLE
+            updateSourceButton()
+            val iptvChannel = userCategories.any { cat -> cat.channels.contains(ch) }
+            loading.visibility = View.VISIBLE
+            vlcEngine().play(ch.streams[index], if (iptvChannel) ChannelRepository.LIST_USER_AGENT else USER_AGENT, ch.referer)
+            updateFormatInfo()
+            return
+        }
+        stopVlc()
         // En modo conducción el vídeo se oculta pero el audio sigue sonando
         playerView.visibility = if (drivingMode) View.INVISIBLE else View.VISIBLE
         updateSourceButton()
@@ -566,6 +621,7 @@ class MainActivity : AppCompatActivity() {
     private var sleepMinutes = 0
     private val sleepStop = Runnable {
         player.stop()
+        stopVlc()
         closeWeb()
         finish()
     }
@@ -581,6 +637,8 @@ class MainActivity : AppCompatActivity() {
                 MenuRow(R.drawable.ic_car, getColor(R.color.amber), getString(R.string.settings_driving_title),
                     getString(if (drivingMode) R.string.driving_sub_on else R.string.driving_sub_off)) { showDrivingChoice() },
                 MenuRow(R.drawable.ic_timer, getColor(R.color.violet), getString(R.string.sleep_title), sleepText) { showSleepChoice() },
+                MenuRow(R.drawable.ic_play, getColor(R.color.rose), getString(R.string.engine_title),
+                    getString(if (prefs.getInt("engine", 0) == 1) R.string.engine_vlc else R.string.engine_normal)) { showEngineChoice() },
                 MenuRow(R.drawable.ic_fullscreen, getColor(R.color.sky), getString(R.string.bars_title),
                     getString(if (prefs.getBoolean("hide_bars", false)) R.string.bars_sub_hide else R.string.bars_sub_show)) { showBarsChoice() },
                 MenuRow(R.drawable.ic_tv, getColor(R.color.accent), getString(R.string.iptv_title),
@@ -644,7 +702,7 @@ class MainActivity : AppCompatActivity() {
         if (!ch.isNative) {
             // Una web oficial no puede pasar a solo audio: si se activa, se cierra
             if (drivingMode) {
-                player.stop(); closeWeb()
+                player.stop(); stopVlc(); closeWeb()
                 showMessage(getString(R.string.driving_web_text))
             } else {
                 // Al desactivarlo, la web oficial que estaba parada vuelve a abrirse
@@ -652,6 +710,8 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
+        // Con VLC el modo conducción usa el reproductor normal (solo audio): se vuelve a poner el canal
+        if (prefs.getInt("engine", 0) == 1) playStream(ch, streamIndex)
         playerView.visibility = if (drivingMode) View.INVISIBLE else View.VISIBLE
         if (drivingMode) showMessage(getString(R.string.driving_on_text))
         else message.visibility = View.GONE
@@ -744,6 +804,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openWeb(url: String) {
         playerView.visibility = View.INVISIBLE
+        stopVlc()
         webContainer.visibility = View.VISIBLE
         loading.visibility = View.VISIBLE
         val wv = ensureWebView()
@@ -771,6 +832,22 @@ class MainActivity : AppCompatActivity() {
             } else {
                 show(WindowInsetsCompat.Type.systemBars())
             }
+        }
+    }
+
+    /** Reproductor de la TV en directo: normal (ExoPlayer) o VLC. Se queda guardado. */
+    private fun showEngineChoice() {
+        showChoice(
+            title = getString(R.string.engine_title),
+            message = getString(R.string.engine_message),
+            options = listOf(getString(R.string.engine_normal), getString(R.string.engine_vlc)),
+            selected = prefs.getInt("engine", 0),
+        ) { choice ->
+            if (choice == prefs.getInt("engine", 0)) return@showChoice
+            prefs.edit().putInt("engine", choice).apply()
+            // Se vuelve a poner el canal que se estaba viendo con el reproductor elegido
+            current?.let { ch -> if (ch.isNative) { liveRetries = 0; playStream(ch, streamIndex) } }
+            Toast.makeText(this, getString(R.string.compat_saved, getString(if (choice == 1) R.string.engine_vlc else R.string.engine_normal)), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1278,6 +1355,7 @@ class MainActivity : AppCompatActivity() {
             2 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
             else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
+        vlc?.setFormat(mode)
         formatButton.setText(when (format) { 0 -> R.string.format_zoom; 2 -> R.string.format_fill; else -> R.string.format_fit })
         formatButton.visibility = if (fullscreen) View.VISIBLE else View.GONE
         updateSourceButton()
@@ -1331,7 +1409,7 @@ class MainActivity : AppCompatActivity() {
             if (android.os.Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()) installNow(release)
             else Toast.makeText(this, R.string.update_install_blocked, Toast.LENGTH_LONG).show()
         }
-        if (current?.isNative == true) player.play() else webView?.onResume()
+        if (current?.isNative == true) { if (vlc?.active == true) vlc?.resume() else player.play() } else webView?.onResume()
     }
 
     override fun onPause() {
@@ -1341,6 +1419,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         player.pause()
+        vlc?.pause()
         webView?.onPause()
         super.onStop()
     }
@@ -1348,6 +1427,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         player.release()
+        vlc?.release()
         webView?.destroy()
         super.onDestroy()
     }

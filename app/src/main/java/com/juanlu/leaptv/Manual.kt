@@ -109,11 +109,14 @@ Pulsa «Videoclub» arriba. Necesita una cuenta Xtream añadida en Listas IPTV.
 • Si cierras la app antes, el temporizador se borra.
 """.trimIndent()),
 
-    Section(R.drawable.ic_tune, R.color.sky, "Ajustes de pantalla", "Barras del coche e información del vídeo",
+    Section(R.drawable.ic_tune, R.color.sky, "Ajustes de pantalla", "Reproductor, barras del coche e información del vídeo",
         """
 ## Barras del coche
 • Ajustes → Barras del coche: «Visibles» u «Ocultas en pantalla completa».
 • Si están ocultas, desliza desde el borde para verlas un momento.
+
+## Reproductor
+Si algún canal se ve acelerado o con el sonido desfasado (pasa con algunos Full HD de emisión), ve a Ajustes → Reproductor y elige «VLC». Se queda guardado. Si con VLC algo va peor, vuelve a «Normal».
 
 ## Información del vídeo
 Al tocar la imagen de un canal, debajo del nombre ves la resolución, las imágenes por segundo, el tipo de vídeo y audio, quién lo decodifica (el chip o el procesador) y las imágenes perdidas. Si «Imágenes perdidas» sube sin parar, el equipo no da abasto con ese canal: usa su versión HD.
@@ -144,8 +147,8 @@ Tu conexión no sale por España. Comparte la wifi del móvil con una compañía
 ## Se corta o se queda parado
 Con 4G hay bajones. En películas, pon pausa uno o dos minutos al empezar para que cargue. Si «Conexión» es menor que lo que pide la película, la conexión no da para esa calidad.
 
-## Un canal Full HD va a saltos o desfasado con el sonido
-Toca la imagen y mira la información del vídeo. Si pone «Decodifica el procesador» o «Imágenes perdidas» sube sin parar, la pantalla no da abasto con ese formato: elige la versión HD del canal.
+## Un canal Full HD va acelerado o desfasado con el sonido
+Prueba Ajustes → Reproductor → VLC. Si sigue igual, toca la imagen y mira la información del vídeo. Si pone «Decodifica el procesador» o «Imágenes perdidas» sube sin parar, la pantalla no da abasto con ese formato: elige la versión HD del canal.
 
 ## Una película no tiene sonido
 Toca el engranaje de los controles y prueba otra pista de audio.
