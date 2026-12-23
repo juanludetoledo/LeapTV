@@ -196,7 +196,8 @@ class MainActivity : AppCompatActivity() {
         val renderers = StereoAudio.renderers(this, ffmpegFirst = false, ffmpeg = !compatCarAudio())
         // Modo túnel (Ajustes, de prueba): el chip sincroniza imagen y sonido. Desactivado por defecto.
         trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this).apply {
-            setParameters(buildUponParameters().setTunnelingEnabled(prefs.getBoolean("tunneling", false)))
+            // El modo túnel no mejoraba nada: queda apagado para todos (también quien lo hubiera activado)
+            prefs.edit().remove("tunneling").apply()
         }
         player = ExoPlayer.Builder(this, renderers).setLoadControl(loadControl).setTrackSelector(trackSelector).build().apply {
             setAudioAttributes(
@@ -470,8 +471,7 @@ class MainActivity : AppCompatActivity() {
         val software = n.startsWith("c2.android.") || n.startsWith("omx.google.") || "ffmpeg" in n || "sw" in n.split('.')
         val kind = getString(if (software) R.string.decoder_software else R.string.decoder_hardware)
         val fps = if (fpsSource > 0) " · " + getString(R.string.fps_measured, fpsSource, fpsShown) else ""
-        val tunnel = if (prefs.getBoolean("tunneling", false)) " · " + getString(R.string.tunnel_on_short) else ""
-        return " · $kind ($videoDecoder) · " + getString(R.string.decoder_dropped, droppedTotal) + fps + tunnel
+        return " · $kind ($videoDecoder) · " + getString(R.string.decoder_dropped, droppedTotal) + fps
     }
 
     /** Cada 2 minutos: el programa actual de cada canal; cada 30 minutos mira si hay guía nueva (dura 6 h). */
@@ -654,8 +654,8 @@ class MainActivity : AppCompatActivity() {
                 MenuRow(R.drawable.ic_car, getColor(R.color.amber), getString(R.string.settings_driving_title),
                     getString(if (drivingMode) R.string.driving_sub_on else R.string.driving_sub_off)) { showDrivingChoice() },
                 MenuRow(R.drawable.ic_timer, getColor(R.color.violet), getString(R.string.sleep_title), sleepText) { showSleepChoice() },
-                MenuRow(R.drawable.ic_play, getColor(R.color.rose), getString(R.string.tunnel_title),
-                    getString(if (prefs.getBoolean("tunneling", false)) R.string.tunnel_on else R.string.tunnel_off)) { showTunnelChoice() },
+                MenuRow(R.drawable.ic_tv, getColor(R.color.rose), getString(R.string.fhd_title),
+                    getString(if (prefs.getBoolean("show_fhd", false)) R.string.fhd_show else R.string.fhd_hide)) { showFhdChoice() },
                 MenuRow(R.drawable.ic_fullscreen, getColor(R.color.sky), getString(R.string.bars_title),
                     getString(if (prefs.getBoolean("hide_bars", false)) R.string.bars_sub_hide else R.string.bars_sub_show)) { showBarsChoice() },
                 MenuRow(R.drawable.ic_tv, getColor(R.color.accent), getString(R.string.iptv_title),
@@ -849,25 +849,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Modo túnel de prueba: solo TV en directo; se guarda. Si el coche no lo admite, no hace nada. */
-    private fun showTunnelChoice() {
-        val on = prefs.getBoolean("tunneling", false)
-        showChoice(
-            title = getString(R.string.tunnel_title),
-            message = getString(R.string.tunnel_message),
-            options = listOf(getString(R.string.tunnel_off), getString(R.string.tunnel_on)),
-            selected = if (on) 1 else 0,
-        ) { choice ->
-            val enable = choice == 1
-            if (enable == on) return@showChoice
-            prefs.edit().putBoolean("tunneling", enable).apply()
-            trackSelector.setParameters(trackSelector.buildUponParameters().setTunnelingEnabled(enable))
-            // Se vuelve a poner el canal para que arranque en el modo elegido
-            current?.let { ch -> if (ch.isNative) playStream(ch, streamIndex) }
-            Toast.makeText(this, getString(R.string.compat_saved, getString(if (enable) R.string.tunnel_on else R.string.tunnel_off)), Toast.LENGTH_LONG).show()
-        }
-    }
-
     private fun showBarsChoice() {
         showChoice(
             title = getString(R.string.bars_title),
@@ -964,7 +945,38 @@ class MainActivity : AppCompatActivity() {
     /** Lo que se ve en la app: canales oficiales, Radio y Mi lista (si la hay). */
     private fun applyCategories(base: List<Category>) {
         baseCategories = base
-        categories = base + ChannelRepository.radio() + userCategories
+        categories = base + ChannelRepository.radio() + hideFhdTwins(userCategories)
+    }
+
+    /**
+     * Los Full HD de emisión van desfasados en el coche: si un canal "X FHD" tiene su "X HD" (o sin calidad)
+     * en la misma categoría, se oculta el FHD. Un FHD sin versión HD se queda. Se cambia en Ajustes.
+     */
+    private fun hideFhdTwins(cats: List<Category>): List<Category> {
+        if (prefs.getBoolean("show_fhd", false)) return cats
+        val quality = Regex("(?i)(^|[\\s|\\-_.(\\[])(fhd|uhd|4k|hd|sd|1080p?|720p?)(?=$|[\\s|\\-_.)\\]])")
+        val fhd = Regex("(?i)(^|[\\s|\\-_.(\\[])(fhd|1080p?)(?=$|[\\s|\\-_.)\\]])")
+        fun base(n: String) = quality.replace(n, " ").replace(Regex("\\s+"), " ").trim().lowercase()
+        return cats.map { cat ->
+            val others = cat.channels.filterNot { fhd.containsMatchIn(it.name) }.mapTo(HashSet()) { base(it.name) }
+            val kept = cat.channels.filter { ch -> !(fhd.containsMatchIn(ch.name) && base(ch.name) in others) }
+            if (kept.size == cat.channels.size) cat else Category(cat.name, kept)
+        }
+    }
+
+    private fun showFhdChoice() {
+        val show = prefs.getBoolean("show_fhd", false)
+        showChoice(
+            title = getString(R.string.fhd_title),
+            message = getString(R.string.fhd_message),
+            options = listOf(getString(R.string.fhd_hide), getString(R.string.fhd_show)),
+            selected = if (show) 1 else 0,
+        ) { choice ->
+            if ((choice == 1) == show) return@showChoice
+            prefs.edit().putBoolean("show_fhd", choice == 1).apply()
+            applyCategories(baseCategories)
+            showCategories(false)
+        }
     }
 
     private fun readUserCache(): List<Category> = runCatching {

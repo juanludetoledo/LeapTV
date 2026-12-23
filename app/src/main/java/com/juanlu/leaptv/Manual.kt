@@ -120,6 +120,10 @@ Pulsa «Videoclub» arriba. Necesita una cuenta Xtream añadida en Listas IPTV.
 • Ajustes → Barras del coche: «Visibles» u «Ocultas en pantalla completa».
 • Si están ocultas, desliza desde el borde para verlas un momento.
 
+## Canales Full HD
+• Ajustes → Canales Full HD: «Ocultar si hay versión HD» (recomendado) o «Mostrar todos».
+• Si un canal no tiene versión HD, su Full HD se mantiene.
+
 ## Información del vídeo
 Al tocar la imagen de un canal, debajo del nombre ves la resolución, las imágenes por segundo, el tipo de vídeo y audio, quién lo decodifica (el chip o el procesador) y las imágenes perdidas. Si «Imágenes perdidas» sube sin parar, el equipo no da abasto con ese canal: usa su versión HD.
 """.trimIndent()),
@@ -149,8 +153,8 @@ Tu conexión no sale por España. Comparte la wifi del móvil con una compañía
 ## Se corta o se queda parado
 Con 4G hay bajones. En películas, pon pausa uno o dos minutos al empezar para que cargue. Si «Conexión» es menor que lo que pide la película, la conexión no da para esa calidad.
 
-## Un canal Full HD va a saltos o desfasado con el sonido
-Toca la imagen y mira la información del vídeo. Si pone «Decodifica el procesador» o «Imágenes perdidas» sube sin parar, la pantalla no da abasto con ese formato: elige la versión HD del canal.
+## Un canal Full HD va desfasado con el sonido
+Algunos canales Full HD de emisión (50 imágenes por segundo) no se ven bien en la pantalla del coche. Usa su versión HD: es el mismo contenido. Por eso, en Ajustes → Canales Full HD, viene marcado «Ocultar si hay versión HD».
 
 ## Una película no tiene sonido
 Toca el engranaje de los controles y prueba otra pista de audio.

@@ -181,10 +181,9 @@
     <string name="decoder_dropped">Imágenes perdidas: %d</string>
     <string name="epg_now">Ahora %1$s–%2$s · %3$s</string>
     <string name="epg_next">Después %1$s · %2$s</string>
-    <string name="tunnel_title">Modo túnel (prueba)</string>
-    <string name="tunnel_message">Solo para la TV en directo. Con el modo túnel es el chip del coche el que sincroniza la imagen con el sonido. Pruébalo con un canal Full HD que vaya desfasado; si va peor, vuelve a Desactivado. Se queda guardado.</string>
-    <string name="tunnel_off">Desactivado (normal)</string>
-    <string name="tunnel_on">Activado</string>
-    <string name="tunnel_on_short">Modo túnel</string>
     <string name="fps_measured">Imágenes/s: %1$d (se ven %2$d)</string>
+    <string name="fhd_title">Canales Full HD</string>
+    <string name="fhd_message">Los canales Full HD de emisión pueden verse desfasados en la pantalla del coche. Si un canal tiene versión HD, se muestra solo la HD. Los Full HD sin versión HD se mantienen.</string>
+    <string name="fhd_hide">Ocultar si hay versión HD (recomendado)</string>
+    <string name="fhd_show">Mostrar todos</string>
 </resources>

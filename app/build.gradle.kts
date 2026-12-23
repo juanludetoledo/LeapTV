@@ -11,8 +11,8 @@ android {
         applicationId = "com.juanlu.leaptv"
         minSdk = 24
         targetSdk = 35
-        versionCode = 40
-        versionName = "1.7.1"
+        versionCode = 41
+        versionName = "1.7.2"
     }
 
     // La clave de firma NO está en el repositorio: GitHub Actions la crea desde los secretos
