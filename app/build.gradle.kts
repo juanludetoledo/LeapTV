@@ -11,8 +11,8 @@ android {
         applicationId = "com.juanlu.leaptv"
         minSdk = 24
         targetSdk = 35
-        versionCode = 37
-        versionName = "1.6.2"
+        versionCode = 36
+        versionName = "1.6.1"
         // Solo procesadores ARM (coches, móviles y tablets actuales): así el reproductor VLC no dispara el tamaño
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
