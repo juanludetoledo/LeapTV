@@ -194,7 +194,11 @@ class MainActivity : AppCompatActivity() {
         // Audio siempre en estéreo de 16 bits: con 5.1 o paso directo algunas pantallas desincronizan
         // la imagen (canales Full HD acelerados). FFmpeg solo si el coche no sabe con ese audio.
         val renderers = StereoAudio.renderers(this, ffmpegFirst = false, ffmpeg = !compatCarAudio())
-        player = ExoPlayer.Builder(this, renderers).setLoadControl(loadControl).build().apply {
+        // Modo túnel (Ajustes, de prueba): el chip sincroniza imagen y sonido. Desactivado por defecto.
+        trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this).apply {
+            setParameters(buildUponParameters().setTunnelingEnabled(prefs.getBoolean("tunneling", false)))
+        }
+        player = ExoPlayer.Builder(this, renderers).setLoadControl(loadControl).setTrackSelector(trackSelector).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -430,6 +434,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Nombre del canal y, debajo en pequeño, el formato real (resolución, fps, códecs). */
+    private lateinit var trackSelector: androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+
+    /** Imágenes por segundo medidas: las que trae el canal y las que se llegan a mostrar. */
+    private var fpsShown = 0
+    private var fpsSource = 0
+    private var lastRendered = -1
+    private var lastDropped = 0
+    private val measureFps: Runnable = object : Runnable {
+        override fun run() {
+            val c = player.videoDecoderCounters
+            if (c != null && current?.isNative == true) {
+                c.ensureUpdated()
+                val rendered = c.renderedOutputBufferCount
+                val dropped = c.droppedBufferCount + c.skippedOutputBufferCount
+                if (lastRendered >= 0) {
+                    fpsShown = rendered - lastRendered
+                    fpsSource = fpsShown + (dropped - lastDropped)
+                    if (overlay.visibility == View.VISIBLE) updateFormatInfo()
+                }
+                lastRendered = rendered
+                lastDropped = dropped
+            }
+            handler.postDelayed(this, 1000)
+        }
+    }
+
     /** Decodificador de vídeo en uso y las imágenes perdidas desde que empezó el canal. */
     private var videoDecoder = ""
     private var droppedTotal = 0
@@ -439,7 +469,9 @@ class MainActivity : AppCompatActivity() {
         val n = videoDecoder.lowercase()
         val software = n.startsWith("c2.android.") || n.startsWith("omx.google.") || "ffmpeg" in n || "sw" in n.split('.')
         val kind = getString(if (software) R.string.decoder_software else R.string.decoder_hardware)
-        return " · $kind ($videoDecoder) · " + getString(R.string.decoder_dropped, droppedTotal)
+        val fps = if (fpsSource > 0) " · " + getString(R.string.fps_measured, fpsSource, fpsShown) else ""
+        val tunnel = if (prefs.getBoolean("tunneling", false)) " · " + getString(R.string.tunnel_on_short) else ""
+        return " · $kind ($videoDecoder) · " + getString(R.string.decoder_dropped, droppedTotal) + fps + tunnel
     }
 
     /** Cada 2 minutos: el programa actual de cada canal; cada 30 minutos mira si hay guía nueva (dura 6 h). */
@@ -504,6 +536,11 @@ class MainActivity : AppCompatActivity() {
         if (index != streamIndex || current != ch) liveRetries = 0
         videoDecoder = ""
         droppedTotal = 0
+        fpsShown = 0
+        fpsSource = 0
+        handler.removeCallbacks(measureFps)
+        lastRendered = -1
+        handler.postDelayed(measureFps, 2000)
         streamIndex = index
         if (index >= ch.streams.size) {
             player.stop()
@@ -617,6 +654,8 @@ class MainActivity : AppCompatActivity() {
                 MenuRow(R.drawable.ic_car, getColor(R.color.amber), getString(R.string.settings_driving_title),
                     getString(if (drivingMode) R.string.driving_sub_on else R.string.driving_sub_off)) { showDrivingChoice() },
                 MenuRow(R.drawable.ic_timer, getColor(R.color.violet), getString(R.string.sleep_title), sleepText) { showSleepChoice() },
+                MenuRow(R.drawable.ic_play, getColor(R.color.rose), getString(R.string.tunnel_title),
+                    getString(if (prefs.getBoolean("tunneling", false)) R.string.tunnel_on else R.string.tunnel_off)) { showTunnelChoice() },
                 MenuRow(R.drawable.ic_fullscreen, getColor(R.color.sky), getString(R.string.bars_title),
                     getString(if (prefs.getBoolean("hide_bars", false)) R.string.bars_sub_hide else R.string.bars_sub_show)) { showBarsChoice() },
                 MenuRow(R.drawable.ic_tv, getColor(R.color.accent), getString(R.string.iptv_title),
@@ -807,6 +846,25 @@ class MainActivity : AppCompatActivity() {
             } else {
                 show(WindowInsetsCompat.Type.systemBars())
             }
+        }
+    }
+
+    /** Modo túnel de prueba: solo TV en directo; se guarda. Si el coche no lo admite, no hace nada. */
+    private fun showTunnelChoice() {
+        val on = prefs.getBoolean("tunneling", false)
+        showChoice(
+            title = getString(R.string.tunnel_title),
+            message = getString(R.string.tunnel_message),
+            options = listOf(getString(R.string.tunnel_off), getString(R.string.tunnel_on)),
+            selected = if (on) 1 else 0,
+        ) { choice ->
+            val enable = choice == 1
+            if (enable == on) return@showChoice
+            prefs.edit().putBoolean("tunneling", enable).apply()
+            trackSelector.setParameters(trackSelector.buildUponParameters().setTunnelingEnabled(enable))
+            // Se vuelve a poner el canal para que arranque en el modo elegido
+            current?.let { ch -> if (ch.isNative) playStream(ch, streamIndex) }
+            Toast.makeText(this, getString(R.string.compat_saved, getString(if (enable) R.string.tunnel_on else R.string.tunnel_off)), Toast.LENGTH_LONG).show()
         }
     }
 
