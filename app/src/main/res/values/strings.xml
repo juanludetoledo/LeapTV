@@ -176,4 +176,7 @@
     <string name="manual_sub">Cómo se hace cada cosa</string>
     <string name="manual_back">Volver al manual</string>
     <string name="manual_footer">Toca un apartado para leerlo.</string>
+    <string name="decoder_hardware">Decodifica el chip</string>
+    <string name="decoder_software">Decodifica el procesador</string>
+    <string name="decoder_dropped">Imágenes perdidas: %d</string>
 </resources>

@@ -109,19 +109,14 @@ Pulsa «Videoclub» arriba. Necesita una cuenta Xtream añadida en Listas IPTV.
 • Si cierras la app antes, el temporizador se borra.
 """.trimIndent()),
 
-    Section(R.drawable.ic_tune, R.color.sky, "Ajustes de pantalla", "Barras del coche y compatibilidad",
+    Section(R.drawable.ic_tune, R.color.sky, "Ajustes de pantalla", "Barras del coche e información del vídeo",
         """
 ## Barras del coche
 • Ajustes → Barras del coche: «Visibles» u «Ocultas en pantalla completa».
 • Si están ocultas, desliza desde el borde para verlas un momento.
 
-## Compatibilidad de vídeo
-Si algún canal (por ejemplo los Full HD) se ve acelerado o con el sonido desfasado:
-• Pon ese canal.
-• Ve a Ajustes → Compatibilidad de vídeo y prueba los modos uno a uno: Normal, Canales entrelazados, Audio solo del coche, o los dos.
-• Cada modo se aplica al momento sobre el canal.
-• El que elijas se queda guardado.
-• Si con «Audio solo del coche» un canal no tiene sonido, ese modo no te sirve.
+## Información del vídeo
+Al tocar la imagen de un canal, debajo del nombre ves la resolución, las imágenes por segundo, el tipo de vídeo y audio, quién lo decodifica (el chip o el procesador) y las imágenes perdidas. Si «Imágenes perdidas» sube sin parar, el equipo no da abasto con ese canal: usa su versión HD.
 """.trimIndent()),
 
     Section(R.drawable.ic_download, R.color.emerald, "Actualizar la app", "Descargar la nueva versión al USB",
@@ -149,8 +144,8 @@ Tu conexión no sale por España. Comparte la wifi del móvil con una compañía
 ## Se corta o se queda parado
 Con 4G hay bajones. En películas, pon pausa uno o dos minutos al empezar para que cargue. Si «Conexión» es menor que lo que pide la película, la conexión no da para esa calidad.
 
-## Un canal Full HD va acelerado
-Prueba los modos de Ajustes → Compatibilidad de vídeo.
+## Un canal Full HD va a saltos o desfasado con el sonido
+Toca la imagen y mira la información del vídeo. Si pone «Decodifica el procesador» o «Imágenes perdidas» sube sin parar, la pantalla no da abasto con ese formato: elige la versión HD del canal.
 
 ## Una película no tiene sonido
 Toca el engranaje de los controles y prueba otra pista de audio.

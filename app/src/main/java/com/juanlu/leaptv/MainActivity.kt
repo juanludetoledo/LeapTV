@@ -235,6 +235,27 @@ class MainActivity : AppCompatActivity() {
             })
         }
         playerView.player = player
+        // Qué decodificador de vídeo se usa y cuántas imágenes se pierden (se ve al tocar la imagen)
+        player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onVideoDecoderInitialized(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long,
+            ) {
+                videoDecoder = decoderName
+                updateFormatInfo()
+            }
+
+            override fun onDroppedVideoFrames(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                droppedFrames: Int,
+                elapsedMs: Long,
+            ) {
+                droppedTotal += droppedFrames
+                updateFormatInfo()
+            }
+        })
         playerView.useController = false
         playerView.keepScreenOn = true
         applyFormat()
@@ -368,7 +389,8 @@ class MainActivity : AppCompatActivity() {
     // ---------- Compatibilidad de vídeo (se guarda y se queda puesta) ----------
 
     /** 0 Normal · 1 Canales entrelazados · 2 Audio solo del coche · 3 Entrelazados + audio del coche */
-    private fun compatMode() = prefs.getInt("compat_mode", 0)
+    // Los modos de compatibilidad no arreglaban los Full HD y confundían: queda siempre el Normal
+    private fun compatMode() = 0
     private fun compatInterlaced() = compatMode() == 1 || compatMode() == 3
     private fun compatCarAudio() = compatMode() == 2 || compatMode() == 3
 
@@ -397,9 +419,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Nombre del canal y, debajo en pequeño, el formato real (resolución, fps, códecs). */
+    /** Decodificador de vídeo en uso y las imágenes perdidas desde que empezó el canal. */
+    private var videoDecoder = ""
+    private var droppedTotal = 0
+
+    private fun decoderText(): String {
+        if (videoDecoder.isEmpty()) return ""
+        val n = videoDecoder.lowercase()
+        val software = n.startsWith("c2.android.") || n.startsWith("omx.google.") || "ffmpeg" in n || "sw" in n.split('.')
+        val kind = getString(if (software) R.string.decoder_software else R.string.decoder_hardware)
+        return " · $kind ($videoDecoder) · " + getString(R.string.decoder_dropped, droppedTotal)
+    }
+
     private fun updateFormatInfo() {
         val ch = current ?: return
-        val info = if (ch.isNative) StereoAudio.describe(player.videoFormat, player.audioFormat) else ""
+        val info = if (ch.isNative) StereoAudio.describe(player.videoFormat, player.audioFormat) + decoderText() else ""
         if (info.isEmpty()) { overlayName.text = ch.name; return }
         val text = android.text.SpannableString(ch.name + "\n" + info)
         text.setSpan(android.text.style.RelativeSizeSpan(0.6f), ch.name.length + 1, text.length, 0)
@@ -432,6 +466,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun playStream(ch: Channel, index: Int) {
         if (index != streamIndex || current != ch) liveRetries = 0
+        videoDecoder = ""
+        droppedTotal = 0
         streamIndex = index
         if (index >= ch.streams.size) {
             player.stop()
@@ -545,7 +581,6 @@ class MainActivity : AppCompatActivity() {
                 MenuRow(R.drawable.ic_car, getColor(R.color.amber), getString(R.string.settings_driving_title),
                     getString(if (drivingMode) R.string.driving_sub_on else R.string.driving_sub_off)) { showDrivingChoice() },
                 MenuRow(R.drawable.ic_timer, getColor(R.color.violet), getString(R.string.sleep_title), sleepText) { showSleepChoice() },
-                MenuRow(R.drawable.ic_tune, getColor(R.color.rose), getString(R.string.compat_title), compatLabels()[compatMode()]) { showCompatChoice() },
                 MenuRow(R.drawable.ic_fullscreen, getColor(R.color.sky), getString(R.string.bars_title),
                     getString(if (prefs.getBoolean("hide_bars", false)) R.string.bars_sub_hide else R.string.bars_sub_show)) { showBarsChoice() },
                 MenuRow(R.drawable.ic_tv, getColor(R.color.accent), getString(R.string.iptv_title),
