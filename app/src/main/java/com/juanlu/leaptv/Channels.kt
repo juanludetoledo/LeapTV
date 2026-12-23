@@ -14,6 +14,8 @@ data class Channel(
     val web: String,
     val streams: List<String>,
     val referer: String?,
+    /** Identificador del canal en la guía de programación (epg_id de TDTChannels o tvg-id). */
+    val epg: String = "",
 ) {
     val isNative: Boolean get() = streams.isNotEmpty()
     val key: String get() = name.lowercase()
@@ -313,6 +315,7 @@ object ChannelRepository {
             web = o.optString("web"),
             streams = clean + withPlaceholders,
             referer = o.optString("referer").takeIf { it.startsWith("http") },
+            epg = o.optString("epg_id"),
         )
     }
 }

@@ -41,8 +41,13 @@ Toca la imagen una vez y aparecen:
 • Fuente: si un canal tiene varias fuentes y una falla, pasa a la siguiente.
 • Ampliar o Minimizar.
 
+## Qué están echando (guía)
+• Al cambiar de canal sale un cartel con lo que echan ahora (con su hora de inicio y fin) y lo siguiente.
+• En la lista, debajo de cada canal, ves el programa actual.
+• Funciona con los canales de la TDT y con los de cuentas Xtream (lo da el proveedor). Si un canal no tiene guía, solo sale su nombre.
+
 ## Información del canal
-Al tocar la imagen, debajo del nombre del canal sale su formato: resolución, imágenes por segundo y tipo de audio.
+Al tocar la imagen, debajo del nombre del canal sale su formato: resolución, imágenes por segundo, tipo de audio y su frecuencia.
 """.trimIndent()),
 
     Section(R.drawable.ic_heart, R.color.rose, "Favoritos y recientes", "Tus canales a mano",

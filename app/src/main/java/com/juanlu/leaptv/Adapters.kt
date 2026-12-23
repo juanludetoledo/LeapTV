@@ -44,6 +44,8 @@ class ChannelAdapter(
     var items: List<Channel> = emptyList()
         set(value) { field = value; notifyDataSetChanged() }
     var playingKey: String? = null
+    /** Programa que echan ahora en el canal (guía), o null si no se sabe. */
+    var nowPlaying: (Channel) -> String? = { null }
         set(value) { field = value; notifyDataSetChanged() }
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
@@ -63,7 +65,12 @@ class ChannelAdapter(
     override fun onBindViewHolder(h: VH, position: Int) {
         val ch = items[position]
         h.number.text = (position + 1).toString()
-        h.name.text = ch.name
+        val now = nowPlaying(ch)
+        h.name.text = if (now == null) ch.name else android.text.SpannableString(ch.name + "\n" + now).apply {
+            val from = ch.name.length + 1
+            setSpan(android.text.style.RelativeSizeSpan(0.72f), from, length, 0)
+            setSpan(android.text.style.ForegroundColorSpan(0xFF94A3B8.toInt()), from, length, 0)
+        }
         h.initials.text = ch.name.split(' ').filter { it.isNotBlank() }.take(2)
             .joinToString("") { it.take(1).uppercase() }
         h.initials.visibility = View.VISIBLE

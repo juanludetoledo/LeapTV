@@ -179,4 +179,6 @@
     <string name="decoder_hardware">Decodifica el chip</string>
     <string name="decoder_software">Decodifica el procesador</string>
     <string name="decoder_dropped">Imágenes perdidas: %d</string>
+    <string name="epg_now">Ahora %1$s–%2$s · %3$s</string>
+    <string name="epg_next">Después %1$s · %2$s</string>
 </resources>

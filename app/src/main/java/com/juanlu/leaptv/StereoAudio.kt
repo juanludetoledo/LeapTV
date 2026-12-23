@@ -113,7 +113,8 @@ object StereoAudio {
                 Format.NO_VALUE -> ""
                 else -> "${audio.channelCount} canales"
             }
-            parts += "Audio $codec $ch".trim()
+            val khz = if (audio.sampleRate > 0) " " + "%.1f kHz".format(audio.sampleRate / 1000.0) else ""
+            parts += ("Audio $codec $ch".trim() + khz)
         }
         return parts.joinToString(" · ")
     }

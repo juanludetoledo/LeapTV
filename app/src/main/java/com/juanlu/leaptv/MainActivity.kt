@@ -118,6 +118,12 @@ class MainActivity : AppCompatActivity() {
         refreshOnline()
         loadUserList(notify = false)
         checkCountry()
+        // Guía de programación: se carga al abrir y la lista se refresca cada 2 minutos
+        Thread {
+            Epg.loadTdt(this)
+            runOnUiThread { if (!isFinishing) { channelAdapter.notifyDataSetChanged(); updateFormatInfo() } }
+        }.start()
+        handler.postDelayed(epgRefresh, 120_000)
         showStartNotice()
         // Unos segundos después del aviso de inicio, mira si hay versión nueva en GitHub
         handler.postDelayed({ checkForUpdate(manual = false) }, 8000)
@@ -267,6 +273,8 @@ class MainActivity : AppCompatActivity() {
             onLongClick = { ch -> toggleFavorite(ch) },
             isFavorite = { favorites.contains(it.key) },
         )
+        // Debajo de cada canal, lo que echan ahora (guía)
+        channelAdapter.nowPlaying = { ch -> Epg.nowNext(ch).first?.title }
         categoryList.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
         categoryList.adapter = categoryAdapter
         channelList.layoutManager = LinearLayoutManager(this)
@@ -368,6 +376,9 @@ class MainActivity : AppCompatActivity() {
         val pos = shownChannels.indexOfFirst { it.key == ch.key }
         if (pos >= 0) channelList.scrollToPosition(pos)
         overlayName.text = ch.name
+        updateFormatInfo()
+        // Canales Xtream: se pide su guía al proveedor y se actualiza el cartel al llegar
+        Epg.fetchXtream(ch) { runOnUiThread { if (current == ch) { updateFormatInfo(); showOverlay() }; channelAdapter.notifyDataSetChanged() } }
         message.visibility = View.GONE
         showOverlay()
         if (ch.isNative) {
@@ -431,12 +442,37 @@ class MainActivity : AppCompatActivity() {
         return " · $kind ($videoDecoder) · " + getString(R.string.decoder_dropped, droppedTotal)
     }
 
+    /** Cada 2 minutos: el programa actual de cada canal; cada 30 minutos mira si hay guía nueva (dura 6 h). */
+    private var epgTicks = 0
+    private val epgRefresh: Runnable = object : Runnable {
+        override fun run() {
+            if (++epgTicks % 15 == 0) Thread {
+                Epg.loadTdt(this@MainActivity)
+                runOnUiThread { if (!isFinishing) channelAdapter.notifyDataSetChanged() }
+            }.start()
+            channelAdapter.notifyDataSetChanged()
+            updateFormatInfo()
+            handler.postDelayed(this, 120_000)
+        }
+    }
+
     private fun updateFormatInfo() {
         val ch = current ?: return
         val info = if (ch.isNative) StereoAudio.describe(player.videoFormat, player.audioFormat) + decoderText() else ""
-        if (info.isEmpty()) { overlayName.text = ch.name; return }
-        val text = android.text.SpannableString(ch.name + "\n" + info)
-        text.setSpan(android.text.style.RelativeSizeSpan(0.6f), ch.name.length + 1, text.length, 0)
+        // Cartel: nombre, lo que echan ahora y después (guía) y, en pequeño, el formato del vídeo
+        val text = android.text.SpannableStringBuilder(ch.name)
+        val (now, next) = Epg.nowNext(ch)
+        if (now != null || next != null) {
+            val from = text.length
+            if (now != null) text.append("\n").append(getString(R.string.epg_now, Epg.time(now.start), Epg.time(now.end), now.title))
+            if (next != null) text.append("\n").append(getString(R.string.epg_next, Epg.time(next.start), next.title))
+            text.setSpan(android.text.style.RelativeSizeSpan(0.78f), from, text.length, 0)
+        }
+        if (info.isNotEmpty()) {
+            val from = text.length
+            text.append("\n").append(info)
+            text.setSpan(android.text.style.RelativeSizeSpan(0.55f), from, text.length, 0)
+        }
         overlayName.text = text
     }
 
@@ -1293,7 +1329,7 @@ class MainActivity : AppCompatActivity() {
         overlayHint.setText(if (fullscreen) R.string.hint_fullscreen else R.string.hint_normal)
         overlay.visibility = View.VISIBLE
         handler.removeCallbacks(hideOverlay)
-        handler.postDelayed(hideOverlay, 4000)
+        handler.postDelayed(hideOverlay, 6000)
     }
 
     private val playerRect = Rect()

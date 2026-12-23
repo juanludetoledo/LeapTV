@@ -50,7 +50,7 @@
         android:layout_marginStart="@dimen/pad"
         android:layout_weight="1"
         android:ellipsize="end"
-        android:maxLines="1"
+        android:maxLines="2"
         android:textColor="@color/text"
         android:textSize="@dimen/channel_text" />
 
