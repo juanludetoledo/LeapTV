@@ -187,9 +187,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupPlayer() {
-        // Colchón para 4G: tras un parón espera a tener 8 s cargados antes de seguir
+        // Cambio de canal rápido: arranca con 1,5 s cargados. Tras un parón (4G) espera a 8 s para no cortarse otra vez
         val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-            .setBufferDurationsMs(20_000, 50_000, 3_000, 8_000)
+            .setBufferDurationsMs(20_000, 50_000, 1_500, 8_000)
             .build()
         // Audio siempre en estéreo de 16 bits: con 5.1 o paso directo algunas pantallas desincronizan
         // la imagen (canales Full HD acelerados). FFmpeg solo si el coche no sabe con ese audio.
