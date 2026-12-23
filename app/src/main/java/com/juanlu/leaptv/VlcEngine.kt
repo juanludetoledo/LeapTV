@@ -3,7 +3,6 @@ package com.juanlu.leaptv
 import android.content.Context
 import android.net.Uri
 import android.view.View
-import androidx.core.view.doOnLayout
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
@@ -68,17 +67,12 @@ class VlcEngine(
         attached = false
     }
 
-    /** Ejecuta [block] cuando la capa ya está colocada en pantalla y tiene tamaño. */
-    private fun whenLaidOut(block: () -> Unit) {
-        layout.doOnLayout { if (it.width > 0 && it.height > 0) block() else it.post { block() } }
-    }
-
     fun play(url: String, userAgent: String, referer: String?) {
         active = true
         layout.visibility = View.VISIBLE
         // Se espera a que la capa visible tenga tamaño antes de conectar la imagen y arrancar
-        whenLaidOut {
-            if (!active) return@whenLaidOut
+        layout.post {
+            if (!active) return@post
             attach()
             val media = Media(libVlc, Uri.parse(url)).apply {
                 setHWDecoderEnabled(true, false)
@@ -111,8 +105,8 @@ class VlcEngine(
     fun resume() {
         if (!active) return
         layout.visibility = View.VISIBLE
-        whenLaidOut {
-            if (!active) return@whenLaidOut
+        layout.post {
+            if (!active) return@post
             attach()
             player.play()
         }
