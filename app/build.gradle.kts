@@ -11,10 +11,8 @@ android {
         applicationId = "com.juanlu.leaptv"
         minSdk = 24
         targetSdk = 35
-        versionCode = 35
-        versionName = "1.6.0"
-        // Solo procesadores ARM (coches, móviles y tablets actuales): así el reproductor VLC no dispara el tamaño
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        versionCode = 34
+        versionName = "1.5.3"
     }
 
     // La clave de firma NO está en el repositorio: GitHub Actions la crea desde los secretos
@@ -64,6 +62,4 @@ dependencies {
     implementation("io.coil-kt:coil:2.7.0")
     // Decodificador de audio propio (AC3, E-AC3, DTS…) para películas que el coche no sabe reproducir
     implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1")
-    // Reproductor VLC para la TV en directo (canales de emisión que con el normal van acelerados)
-    implementation("org.videolan.android:libvlc-all:3.6.5")
 }

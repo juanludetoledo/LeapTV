@@ -179,9 +179,4 @@
     <string name="decoder_hardware">Decodifica el chip</string>
     <string name="decoder_software">Decodifica el procesador</string>
     <string name="decoder_dropped">Imágenes perdidas: %d</string>
-    <string name="engine_title">Reproductor</string>
-    <string name="engine_message">Si algún canal (por ejemplo los Full HD de emisión) se ve acelerado o desfasado con el sonido, elige VLC. Se queda guardado y vale para la TV en directo; el videoclub no cambia.</string>
-    <string name="engine_normal">Normal</string>
-    <string name="engine_vlc">VLC (para canales que van acelerados)</string>
-    <string name="engine_vlc_info">Reproductor VLC</string>
 </resources>
