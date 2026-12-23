@@ -34,7 +34,6 @@ class VlcEngine(
         ),
     )
     private val player = MediaPlayer(libVlc).apply {
-        attachViews(layout, null, false, false)
         setEventListener { event ->
             when (event.type) {
                 MediaPlayer.Event.Playing -> onPlaying()
@@ -47,35 +46,80 @@ class VlcEngine(
     /** true mientras VLC es el reproductor del canal actual. */
     var active = false
         private set
+    private var attached = false
+    private var formatMode = 1
+
+    /**
+     * La imagen de VLC se conecta a la capa cuando la capa ya se ve y tiene tamaño
+     * (si se conecta oculta, VLC no tiene dónde pintar y solo se oye el sonido).
+     */
+    private fun attach() {
+        if (attached) return
+        // TextureView: se dibuja con el resto de la pantalla, nada puede taparla
+        player.attachViews(layout, null, false, true)
+        attached = true
+        applyScale()
+    }
+
+    private fun detach() {
+        if (!attached) return
+        player.detachViews()
+        attached = false
+    }
 
     fun play(url: String, userAgent: String, referer: String?) {
         active = true
         layout.visibility = View.VISIBLE
-        val media = Media(libVlc, Uri.parse(url)).apply {
-            setHWDecoderEnabled(true, false)
-            addOption(":network-caching=4000")
-            addOption(":http-user-agent=$userAgent")
-            if (referer != null) addOption(":http-referrer=$referer")
+        // Se espera a que la capa visible tenga tamaño antes de conectar la imagen y arrancar
+        layout.post {
+            if (!active) return@post
+            attach()
+            val media = Media(libVlc, Uri.parse(url)).apply {
+                setHWDecoderEnabled(true, false)
+                addOption(":network-caching=4000")
+                addOption(":http-user-agent=$userAgent")
+                if (referer != null) addOption(":http-referrer=$referer")
+            }
+            player.media = media
+            media.release()
+            player.play()
         }
-        player.media = media
-        media.release()
-        player.play()
     }
 
     fun stop() {
         if (!active) return
         active = false
         player.stop()
+        detach()
         layout.visibility = View.GONE
     }
 
-    fun pause() { if (active) player.pause() }
+    /** Al salir de la app: se para y se suelta la imagen, como pide VLC. */
+    fun pause() {
+        if (!active) return
+        player.pause()
+        detach()
+    }
 
-    fun resume() { if (active) player.play() }
+    /** Al volver a la app: se vuelve a conectar la imagen y sigue. */
+    fun resume() {
+        if (!active) return
+        layout.visibility = View.VISIBLE
+        layout.post {
+            if (!active) return@post
+            attach()
+            player.play()
+        }
+    }
 
     /** 0 = Rellenar, 1 = Completa, 2 = Estirar (los mismos formatos que el reproductor normal). */
     fun setFormat(mode: Int) {
-        player.videoScale = when (mode) {
+        formatMode = mode
+        if (attached) applyScale()
+    }
+
+    private fun applyScale() {
+        player.videoScale = when (formatMode) {
             0 -> MediaPlayer.ScaleType.SURFACE_FIT_SCREEN
             2 -> MediaPlayer.ScaleType.SURFACE_FILL
             else -> MediaPlayer.ScaleType.SURFACE_BEST_FIT
@@ -86,7 +130,7 @@ class VlcEngine(
         active = false
         player.setEventListener(null)
         player.stop()
-        player.detachViews()
+        detach()
         player.release()
         libVlc.release()
     }
