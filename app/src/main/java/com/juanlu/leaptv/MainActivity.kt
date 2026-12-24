@@ -278,8 +278,11 @@ class MainActivity : AppCompatActivity() {
             onLongClick = { ch -> toggleFavorite(ch) },
             isFavorite = { favorites.contains(it.key) },
         )
-        // Debajo de cada canal, lo que echan ahora (guía)
-        channelAdapter.nowPlaying = { ch -> Epg.nowNext(ch).first?.title }
+        // Debajo de cada canal, lo que echan ahora (guía). Los canales IPTV la piden al proveedor al aparecer en la lista.
+        channelAdapter.nowPlaying = { ch ->
+            Epg.fetchXtream(ch) { runOnUiThread { refreshListSoon() } }
+            Epg.nowNext(ch).first?.title
+        }
         categoryList.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
         categoryList.adapter = categoryAdapter
         channelList.layoutManager = LinearLayoutManager(this)
@@ -383,7 +386,7 @@ class MainActivity : AppCompatActivity() {
         overlayName.text = ch.name
         updateFormatInfo()
         // Canales Xtream: se pide su guía al proveedor y se actualiza el cartel al llegar
-        Epg.fetchXtream(ch) { runOnUiThread { if (current == ch) { updateFormatInfo(); showOverlay() }; channelAdapter.notifyDataSetChanged() } }
+        Epg.fetchXtream(ch) { runOnUiThread { if (current == ch) { updateFormatInfo(); showOverlay() }; refreshListSoon() } }
         message.visibility = View.GONE
         showOverlay()
         if (ch.isNative) {
@@ -472,6 +475,13 @@ class MainActivity : AppCompatActivity() {
         val kind = getString(if (software) R.string.decoder_software else R.string.decoder_hardware)
         val fps = if (fpsSource > 0) " · " + getString(R.string.fps_measured, fpsSource, fpsShown) else ""
         return " · $kind ($videoDecoder) · " + getString(R.string.decoder_dropped, droppedTotal) + fps
+    }
+
+    /** Repinta la lista una sola vez aunque lleguen muchas guías seguidas. */
+    private val refreshList = Runnable { if (!isFinishing) channelAdapter.notifyDataSetChanged() }
+    private fun refreshListSoon() {
+        handler.removeCallbacks(refreshList)
+        handler.postDelayed(refreshList, 600)
     }
 
     /** Cada 2 minutos: el programa actual de cada canal; cada 30 minutos mira si hay guía nueva (dura 6 h). */

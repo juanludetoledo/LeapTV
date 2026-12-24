@@ -24,6 +24,9 @@ object Epg {
 
     @Volatile private var tdt: Map<String, List<Programme>> = emptyMap()
     private val xtream = HashMap<String, Pair<Long, List<Programme>>>()
+    /** Peticiones en marcha (para no pedir dos veces el mismo canal) y como mucho 4 a la vez. */
+    private val inFlight = HashSet<String>()
+    private val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
 
     private fun now() = System.currentTimeMillis() / 1000
 
@@ -125,33 +128,51 @@ object Epg {
 
     fun isXtream(ch: Channel) = xtreamParts(ch) != null
 
-    /** Pide al proveedor la guía del canal (en segundo plano) y avisa al terminar. Se guarda 15 minutos. */
+    /**
+     * Pide al proveedor la guía del canal (en segundo plano) y avisa al terminar.
+     * Con guía se guarda 15 minutos; sin guía (o si falla la conexión) se vuelve a intentar a los 2 minutos.
+     */
     fun fetchXtream(ch: Channel, onReady: () -> Unit) {
         val p = xtreamParts(ch) ?: return
         val key = p[0] + "|" + p[3]
-        synchronized(xtream) { xtream[key] }?.let { if (System.currentTimeMillis() - it.first < 15 * 60_000L) return }
-        Thread {
-            val list = runCatching {
-                val api = "${p[0]}/player_api.php?username=${p[1]}&password=${p[2]}&action=get_short_epg&stream_id=${p[3]}&limit=4"
-                val conn = (URL(api).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10000
-                    readTimeout = 15000
-                    setRequestProperty("User-Agent", ChannelRepository.LIST_USER_AGENT)
-                }
-                val body = try { conn.inputStream.bufferedReader().use { it.readText() } } finally { conn.disconnect() }
-                val arr = org.json.JSONObject(body).optJSONArray("epg_listings") ?: org.json.JSONArray()
-                List(arr.length()) { i ->
-                    val o = arr.getJSONObject(i)
-                    Programme(
-                        o.optString("start_timestamp").toLongOrNull() ?: 0,
-                        o.optString("stop_timestamp").toLongOrNull() ?: 0,
-                        decode(o.optString("title")),
-                    )
-                }.filter { it.end > now() && it.title.isNotBlank() }.sortedBy { it.start }
-            }.getOrDefault(emptyList())
-            synchronized(xtream) { xtream[key] = System.currentTimeMillis() to list }
-            onReady()
-        }.start()
+        synchronized(xtream) {
+            xtream[key]?.let { (time, list) ->
+                val ttl = if (list.isEmpty()) 2 * 60_000L else 15 * 60_000L
+                if (System.currentTimeMillis() - time < ttl) return
+            }
+            if (!inFlight.add(key)) return
+        }
+        pool.execute {
+            // Primero la guía corta; si llega vacía o desfasada, la guía del día del canal
+            val list = listOf("get_short_epg&stream_id=${p[3]}&limit=4", "get_simple_data_table&stream_id=${p[3]}")
+                .asSequence()
+                .map { action -> runCatching { download("${p[0]}/player_api.php?username=${p[1]}&password=${p[2]}&action=$action") }.getOrDefault(emptyList()) }
+                .firstOrNull { it.isNotEmpty() } ?: emptyList()
+            synchronized(xtream) {
+                xtream[key] = System.currentTimeMillis() to list
+                inFlight.remove(key)
+            }
+            if (list.isNotEmpty()) onReady()
+        }
+    }
+
+    /** Descarga una guía de Xtream y deja los programas que aún no han terminado. */
+    private fun download(api: String): List<Programme> {
+        val conn = (URL(api).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10000
+            readTimeout = 20000
+            setRequestProperty("User-Agent", ChannelRepository.LIST_USER_AGENT)
+        }
+        val body = try { conn.inputStream.bufferedReader().use { it.readText() } } finally { conn.disconnect() }
+        val arr = org.json.JSONObject(body).optJSONArray("epg_listings") ?: org.json.JSONArray()
+        return List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            Programme(
+                o.optString("start_timestamp").toLongOrNull() ?: 0,
+                o.optString("stop_timestamp").toLongOrNull() ?: 0,
+                decode(o.optString("title")),
+            )
+        }.filter { it.end > now() && it.title.isNotBlank() }.sortedBy { it.start }
     }
 
     /** Los títulos de Xtream llegan en base64; si no lo son, se dejan tal cual. */
