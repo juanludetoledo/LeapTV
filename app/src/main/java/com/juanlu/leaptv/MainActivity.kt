@@ -672,6 +672,8 @@ class MainActivity : AppCompatActivity() {
                     if (sources == 0) getString(R.string.iptv_count_none) else getString(R.string.iptv_count, sources)) { showIptvDialog() },
                 MenuRow(R.drawable.ic_download, getColor(R.color.emerald), getString(R.string.update_row),
                     getString(R.string.update_row_sub, appVersion())) { checkForUpdate(manual = true) },
+                MenuRow(R.drawable.ic_list, getColor(R.color.sky), getString(R.string.install_file_row),
+                    getString(R.string.install_file_row_sub)) { installFromFile() },
                 MenuRow(R.drawable.ic_heart, getColor(R.color.rose), getString(R.string.credits_row), getString(R.string.credits_row_sub)) { showCredits() },
             ),
             footer = getString(R.string.settings_footer),
@@ -1180,6 +1182,55 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.CreateDocument("application/vnd.android.package-archive"),
     ) { uri -> val r = pendingRelease; if (uri != null && r != null) downloadTo(r, uri) }
 
+    /** Selector para elegir un APK ya descargado (por ejemplo en el USB) e instalarlo desde la propia app. */
+    private val pickApk = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) instalarDesdeArchivo(uri) }
+
+    /** Abre el selector de ficheros para elegir un APK. Pide antes el permiso de instalar si hace falta. */
+    private fun installFromFile() {
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this, R.string.update_allow_install, Toast.LENGTH_LONG).show()
+            val opened = runCatching {
+                startActivity(
+                    android.content.Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        android.net.Uri.parse("package:$packageName"),
+                    ),
+                )
+            }.isSuccess
+            if (!opened) Toast.makeText(this, R.string.update_install_blocked, Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            pickApk.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*"))
+        } catch (e: android.content.ActivityNotFoundException) {
+            Toast.makeText(this, R.string.install_no_picker, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Copia el APK elegido a la caché (el instalador no puede leer directamente de algunos USB) y lo instala. */
+    private fun instalarDesdeArchivo(uri: android.net.Uri) {
+        Toast.makeText(this, R.string.install_preparing, Toast.LENGTH_SHORT).show()
+        Thread {
+            val result = runCatching {
+                val dir = java.io.File(cacheDir, "updates").apply { mkdirs() }
+                dir.listFiles()?.forEach { it.delete() }
+                val file = java.io.File(dir, "LeapTV-archivo.apk")
+                contentResolver.openInputStream(uri).use { inp ->
+                    if (inp == null) throw java.io.IOException("No se puede leer el archivo")
+                    file.outputStream().use { out -> inp.copyTo(out, 65536) }
+                }
+                file
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { openInstaller(it) }
+                    .onFailure { showMessageToast(getString(R.string.install_error, it.message ?: "?")) }
+            }
+        }.start()
+    }
+
     private fun appVersion(): String =
         runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
 
@@ -1209,6 +1260,8 @@ class MainActivity : AppCompatActivity() {
                     getString(R.string.update_install_sub)) { installNow(release) },
                 MenuRow(R.drawable.ic_list, getColor(R.color.sky), getString(R.string.update_download),
                     getString(R.string.update_download_sub)) { pickWhereToSave(release) },
+                MenuRow(R.drawable.ic_list, getColor(R.color.amber), getString(R.string.install_file_btn),
+                    getString(R.string.install_file_row_sub)) { installFromFile() },
                 MenuRow(R.drawable.ic_timer, getColor(R.color.violet), getString(R.string.update_later), null) { },
                 MenuRow(R.drawable.ic_trash, getColor(R.color.rose), getString(R.string.update_skip), null) {
                     prefs.edit().putString("skip_version", release.version).apply()

@@ -115,7 +115,13 @@
     <string name="update_downloading">Descargando: %d %%</string>
     <string name="update_failed">No se pudo descargar: %s</string>
     <string name="update_done_title">Descarga terminada</string>
-    <string name="update_done_text">Se ha guardado %s. Ahora abre Vivaldi, entra en los archivos, elige la carpeta donde la guardaste (por ejemplo el USB) y toca el archivo para instalarla. Tus favoritos, listas y ajustes se conservan.</string>
+    <string name="update_done_text">Se ha guardado %s. Ahora toca «Instalar desde archivo», entra en los ficheros, elige la carpeta donde la guardaste (por ejemplo el USB) y selecciona el archivo. También puedes abrirlo desde Vivaldi. Tus favoritos, listas y ajustes se conservan.</string>
+    <string name="install_file_row">Instalar desde archivo</string>
+    <string name="install_file_row_sub">Entra en los ficheros (USB) y elige el APK</string>
+    <string name="install_file_btn">Instalar desde archivo</string>
+    <string name="install_preparing">Preparando el archivo…</string>
+    <string name="install_no_picker">Este equipo no tiene selector de archivos</string>
+    <string name="install_error">No se pudo instalar: %s</string>
     <string name="vod_button">Videoclub</string>
     <string name="vod_title">Videoclub</string>
     <string name="vod_back_tv">TV</string>
